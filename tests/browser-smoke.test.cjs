@@ -244,13 +244,14 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForTimeout(1250);
     await page.keyboard.up("ArrowRight");
     await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(520);
+    await page.waitForTimeout(720);
     await page.keyboard.up("ArrowUp");
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowRight");
     const caveStop = await page.locator("#coordinates").textContent();
     const caveX = Number(caveStop.split("·")[0].replace("X", "").trim());
+    const caveStopY = Number(caveStop.split("·")[1].replace("Y", "").trim());
     assert.ok(caveX > 1350 && caveX < 1425, `curved cave wall blocks entry into solid rock (x=${caveX})`);
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(250);
@@ -258,7 +259,7 @@ async function waitForCoordinateChange(page, before) {
     const caveSlide = await page.locator("#coordinates").textContent();
     const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
     const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
-    assert.ok(caveSlideY > 510 && caveSlideX < 1425,
+    assert.ok(caveSlideY > caveStopY + 10 && caveSlideX < 1425,
       `character slides along cave inner arc: before=${caveStop}, after=${caveSlide}`);
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(250);
@@ -267,7 +268,7 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowLeft");
     await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(1500);
     await page.keyboard.up("ArrowDown");
 
     // Underwater oxygen drains continuously and begins recovering after leaving water.
