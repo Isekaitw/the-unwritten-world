@@ -137,9 +137,9 @@ async function waitForCoordinateChange(page, before) {
     await page.evaluate(() => {
       const key = "unwritten-world-exploration-checkpoint-v1";
       const savedCheckpoint = JSON.parse(localStorage.getItem(key));
-      savedCheckpoint.stats = { health: 100 };
+      savedCheckpoint.stats = { health: 100, oxygen: 100 };
       localStorage.setItem(key, JSON.stringify(savedCheckpoint));
-      window.setPlayerStat("oxygen", 25);
+      window.setPlayerStat("hunger", 25);
     });
     await page.keyboard.press("e");
     await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
@@ -151,8 +151,8 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
     await page.keyboard.press("e");
     await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
-    assert.equal(await page.locator("#stat-oxygen-value").textContent(), "100.0 / 100",
-      "missing stats in an older checkpoint default safely instead of retaining stale oxygen");
+    assert.equal(await page.locator("#stat-hunger-value").textContent(), "100 / 100",
+      "missing stats in an older checkpoint default safely instead of retaining stale hunger");
     await page.keyboard.press("e");
     await page.waitForFunction(() => document.querySelector("#inventory-panel").hidden);
     await page.waitForFunction((checkpointY) => {
