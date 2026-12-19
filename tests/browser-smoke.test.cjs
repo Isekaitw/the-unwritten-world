@@ -23,7 +23,7 @@ function createServer() {
       ? "index.html"
       : pathname.startsWith(pagesBasePath)
         ? pathname.slice(pagesBasePath.length)
-        : pathname.replace(/^\\/+/, "");
+        : pathname.replace(/^\/+/, "");
     const file = path.resolve(root, relative);
     if (file !== root && !file.startsWith(root + path.sep)) {
       response.writeHead(403).end("Forbidden");
