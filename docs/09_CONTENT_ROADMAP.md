@@ -1,3 +1,11 @@
+## M0 最新進度（2026-12-19）
+
+- 核心技術原型已有第一版：俯視 2D 場景、PathGeometry、曲線碰撞、地形／水域資料、JSON scene loader、存檔與主要互動系統。
+- GitHub Actions 的場景資料、地形幾何與 Chromium 桌面流程回歸均通過；瀏覽器測試涵蓋商人交易、閘門、洞穴內弧與出口、水域氧氣、存檔失敗與復活。
+- 最新測試與部署紀錄：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603488；https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603413。
+- M0 仍未完全結案：桌面實機視覺驗收、T490s 效能測量、長時間遊玩、多解析度視野／陰影檢查尚待完成。完成這些項目後才進入正式第一章內容製作。
+
+---
 <!-- ROADMAP STATUS CORRECTION 2026-11-06: Supersedes older P0 status labels, not goals or scope. -->
 
 # 路線圖現況校正與後續階段（2026-11-06）

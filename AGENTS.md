@@ -1,8 +1,17 @@
+## 2026-12-19 實作基準補遺
+
+- 現行遊戲入口：index.html 載入 js/mvp.js；js/main.js 是未載入的舊入口，僅供歷史參考，不應把新功能加在該檔。
+- PathGeometry、曲線碰撞、洞穴內弧滑動與安全脫離已有第一版；修改碰撞時必須保留曲線／多邊形／視野／陰影共用幾何資料的原則。
+- 自動化測試：tests/scene-data.test.cjs、tests/top-down-terrain.test.cjs、tests/browser-smoke.test.cjs；GitHub Actions 為主要回歸依據。
+- 桌面優先；保留既有觸控支援，但手機／平板視覺與操作驗收暫不作為主要阻塞。
+
+---
+
 ## 現行視覺與地圖方向（2026-11-11）
 - 現階段正式方向為正俯視 2D；暫停 2.5D、等角投影、視差深度及局部 3D。舊 2.5D 文件只供歷史追溯。
 - 地圖目標為自然地貌：不規則海岸、河流、水域、岩壁、洞穴、草地、沙地與自然地形邊界。
 - 保留 HTML/CSS、原生 JavaScript、Canvas 2D、JSON、GitHub Pages、零預算及既有可重用移動／碰撞／相機／互動程式；不全面重寫。
-- 可使用 Canvas 2D Path 與向量幾何繪製輪廓，並搭配點陣材質；通用曲線碰撞系統尚未實作。
+- 可使用 Canvas 2D Path 與向量幾何繪製輪廓，並搭配點陣材質；PathGeometry 與曲線碰撞已有第一版實作；仍需持續回歸與實機驗收。
 - 現行規格入口為 docs/14_TOP_DOWN_2D_RENDERING_SPEC.md。
 
 ---

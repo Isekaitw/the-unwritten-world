@@ -1,3 +1,15 @@
+## 2026-12-19 自動化回歸結果
+
+- [x] 場景 JSON、穩定 ID、地形資料與資產 manifest 測試。
+- [x] PathGeometry、曲線碰撞幾何、複合地形 even-odd 填充／水域裁切測試。
+- [x] Chromium 瀏覽器流程：開始載入、鍵盤移動、任務／背包、存檔點、死亡復活、存檔重載、商人交易、閘門、洞穴內弧／洞口、水域氧氣。
+- [x] 瀏覽器測試使用 /the-unwritten-world/ 子路徑，模擬 GitHub Pages。
+- [ ] 桌面實機視覺驗收、T490s 效能測量、長時間遊玩與多解析度視野／陰影檢查（尚未完成）。
+
+測試紀錄：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603488
+Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603413
+
+---
 ## 現行操作基準補遺（2026-12-19）
 - 桌面鍵盤：WASD／方向鍵移動、F 互動、E 背包、T 任務；Esc 不作為遊戲操作鍵。
 - 開始探索前需等場景 JSON 載入完成；載入中應顯示載入狀態，載入失敗應在標題畫面顯示錯誤且禁止開始。

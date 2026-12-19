@@ -1,3 +1,8 @@
+/* LEGACY ENTRYPOINT — NOT LOADED BY THE CURRENT GAME.
+ * index.html currently loads ./js/mvp.js. Keep this file for historical
+ * reference only; implement current gameplay changes in mvp.js.
+ */
+
 const titleScreen = document.querySelector("#title-screen");
 const gameScreen = document.querySelector("#game-screen");
 const startButton = document.querySelector("#start-button");
