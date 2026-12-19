@@ -1,13 +1,13 @@
 ## 2026-12-19 最新實作與驗收狀態（優先於下方舊快照）
 
-- 最新主分支文件提交：`704ff7d9fe0c5203a3f3353e216548d0a89dcb74`；最新程式與回歸測試提交：`6494c8408a2026f382a33efa9d3f3dd82957474b`。
+- 最新 main commit：`4c84e28e82b4b21fbc5553e63ff1d9c2d8f9bc1b`；最新效能診斷程式提交：`957727410e740a079b7fda0f6f983384ef0522b7`。
 - PathGeometry／曲線碰撞、洞穴曲線滑動、曲線重疊脫離、複合地形 even-odd 填充與水域裁切已有第一版實作。
 - 已修正：開始載入回饋與重複啟動防護、氧氣使用受限遊戲時間、交易扣款與背包新增原子化、存檔點寫入失敗狀態、部分舊存檔缺值沿用舊數值、死亡／復活殘留面板狀態。
-- 效能診斷僅在 `?perf=1` 啟用，現可拆分視野 geometry、raycast、mask-feather、shadow-projection、shadow-composite 耗時，並顯示遮擋物／頂點數、射線 AABB／多邊形檢查數與陰影多邊形數。一般遊玩不建立監測浮層或收集量測樣本。
-- Chromium 回歸已於 `6494c84` 通過，涵蓋一般模式監測關閉、診斷模式階段數據顯示及瀏覽器錯誤檢查：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50465824871。
-- 最近一次已通過的 Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461097535；最新文件同步後的 CI／Pages 狀態請以 Actions 最新執行紀錄為準。
-- M0 尚未宣告全部完成：仍需桌面實機視覺驗收、T490s 效能測量、長時間遊玩與多解析度視野／陰影檢查。自動化 headless Chromium 測試不能代替真實硬體效能數據。
-
+- 效能診斷僅在 `?perf=1` 啟用，提供視野五階段耗時、最近 180 幀間隔、平均／P95／最大 frame time、樣本數、函式耗時及幾何檢查數；`window.__gamePerf.snapshot()` 保留最近一次完成的量測窗口。
+- Chromium 回歸已於 `4c84e28` 通過，包含一般模式監測關閉、診斷模式量測、frame statistics、最近量測快照與瀏覽器錯誤檢查：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50467133295。
+- GitHub Pages 部署已於同一提交通過：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50467131935。
+- CI headless 效能數字會受 runner 負載影響，只能驗證診斷流程與提供粗略比較；不可用來判定 T490s 效能或宣稱已達 60 FPS。
+- M0 尚未宣告全部完成：仍需桌面實機視覺驗收、T490s 效能測量、長時間遊玩與多解析度視野／陰影檢查。
 ---
 # 現行權威決策（2026-12-19）—俯視 2D
 本節優先於本文下方較早的 2.5D 描述與里程碑。
