@@ -792,34 +792,64 @@ function collides(x,y) {
   if(hit.x<0||hit.y<0||hit.x+hit.w>WORLD.width||hit.y+hit.h>WORLD.height)return true;
   return collisionCandidates(hit).some(o=>!(o.gate&&state.gateOpen)&&obstacleIntersectsRect(o,hit));
 }
-// Find the contact normal from the nearest source-curve / player-rectangle contact.
-// Polygon edges remain the fallback only for non-PathGeometry obstacles.
-function collisionNormal(x, y, moveX, moveY) {
+// Find the contact normal from the pre-collision hitbox's nearest point
+// to the source curve. The candidate hitbox confirms which obstacle blocked
+// the step; the previous, non-overlapping hitbox supplies the actual contact
+// direction. Polygon edges remain the fallback for non-PathGeometry obstacles.
+function collisionNormal(x, y, moveX, moveY, referenceX = x, referenceY = y) {
   const hit = playerHitRect(x, y);
+  const referenceHit = playerHitRect(referenceX, referenceY);
   const center = { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
+  const referenceCenter = {
+    x: referenceHit.x + referenceHit.w / 2,
+    y: referenceHit.y + referenceHit.h / 2
+  };
   let nearest = null, nearestDistanceSquared = Infinity;
   for (const obstacle of collisionCandidates(hit)) {
     if ((obstacle.gate && state.gateOpen) || !obstacleIntersectsRect(obstacle, hit)) continue;
     const segments = obstacleCurveSegments(obstacle);
     if (segments) {
-      const centerInside = pointInCurvePath(center, segments);
-      // Use the hitbox center for a stable curve normal. Measuring to the whole
-      // rectangle can return an arbitrary point where the curve crosses the box,
-      // which makes tangent projection stick on concave inner arcs.
-      const centerPoint = { x: center.x, y: center.y, w: 0, h: 0 };
-      const contact = closestPointOnCurvePath(segments, centerPoint);
-      if (!contact || contact.distanceSquared >= nearestDistanceSquared) continue;
-      let nx=center.x-contact.point.x,ny=center.y-contact.point.y;
-      if(centerInside){nx=-nx;ny=-ny;}
-      let length=Math.hypot(nx,ny);
-      if(length<1e-7){
-        length=Math.hypot(contact.tangent.x,contact.tangent.y)||1;
-        nx=contact.tangent.y/length;ny=-contact.tangent.x/length;
-        const centerSide=(center.x-contact.point.x)*nx+(center.y-contact.point.y)*ny;
-        if((!centerInside&&centerSide<0)||(centerInside&&centerSide>0)){nx=-nx;ny=-ny;}
-        if(Math.abs(centerSide)<1e-7&&nx*moveX+ny*moveY>0){nx=-nx;ny=-ny;}
-      }else{nx/=length;ny/=length;}
-      nearest={x:nx,y:ny};nearestDistanceSquared=contact.distanceSquared;
+      const centerInside = pointInCurvePath(referenceCenter, segments);
+      const contact = closestPointOnCurvePath(segments, referenceHit);
+      if (!contact) continue;
+      let nx = contact.rectPoint.x - contact.point.x;
+      let ny = contact.rectPoint.y - contact.point.y;
+      let distanceSquared = contact.distanceSquared;
+
+      // If the previous hitbox was already intersecting the curve, the
+      // rectangle-to-curve distance is zero. Fall back to its center only for
+      // that recovery case; normal movement uses the real rectangle contact.
+      if (distanceSquared < 1e-8) {
+        const centerPoint = {
+          x: referenceCenter.x, y: referenceCenter.y, w: 0, h: 0
+        };
+        const centerContact = closestPointOnCurvePath(segments, centerPoint);
+        if (!centerContact) continue;
+        nx = referenceCenter.x - centerContact.point.x;
+        ny = referenceCenter.y - centerContact.point.y;
+        distanceSquared = centerContact.distanceSquared;
+      }
+      if (centerInside) { nx = -nx; ny = -ny; }
+      let length = Math.hypot(nx, ny);
+      if (length < 1e-7) {
+        const tangent = contact.tangent;
+        length = Math.hypot(tangent.x, tangent.y) || 1;
+        nx = tangent.y / length;
+        ny = -tangent.x / length;
+        const centerSide = (referenceCenter.x - contact.point.x) * nx +
+          (referenceCenter.y - contact.point.y) * ny;
+        if ((!centerInside && centerSide < 0) || (centerInside && centerSide > 0)) {
+          nx = -nx; ny = -ny;
+        }
+        if (Math.abs(centerSide) < 1e-7 && nx * moveX + ny * moveY > 0) {
+          nx = -nx; ny = -ny;
+        }
+      } else {
+        nx /= length; ny /= length;
+      }
+      if (distanceSquared >= nearestDistanceSquared) continue;
+      nearest = { x: nx, y: ny };
+      nearestDistanceSquared = distanceSquared;
       continue;
     }
     const polygons = obstacleCollisionPolygons(obstacle);
@@ -857,13 +887,49 @@ function curveSignedDistanceAt(obstacle, x, y) {
 
 function canMoveOutOfCurvedCollision(currentX, currentY, nextX, nextY) {
   const nextHit = playerHitRect(nextX, nextY);
+  const currentHit = playerHitRect(currentX, currentY);
+  const center = {
+    x: currentHit.x + currentHit.w / 2,
+    y: currentHit.y + currentHit.h / 2
+  };
+  const moveX = nextX - currentX;
+  const moveY = nextY - currentY;
   let foundCurveOverlap = false;
   for (const obstacle of collisionCandidates(nextHit)) {
     if ((obstacle.gate && state.gateOpen) || !obstacleIntersectsRect(obstacle, nextHit)) continue;
-    if (!obstacleCurveSegments(obstacle)) return false;
+    const segments = obstacleCurveSegments(obstacle);
+    if (!segments) return false;
     const currentDistance = curveSignedDistanceAt(obstacle, currentX, currentY);
     const nextDistance = curveSignedDistanceAt(obstacle, nextX, nextY);
-    if (currentDistance === null || nextDistance === null || nextDistance <= currentDistance + 1e-5) return false;
+    if (currentDistance === null || nextDistance === null) return false;
+
+    const distanceImproved = nextDistance > currentDistance + 1e-5;
+    if (!distanceImproved) {
+      // A legal tangent step has almost no first-order motion along the
+      // curve normal. Curvature can still make the center-distance estimate
+      // dip slightly over a finite substep, so do not demand strict growth.
+      const contact = closestPointOnCurvePath(segments, {
+        x: center.x, y: center.y, w: 0, h: 0
+      });
+      if (!contact) return false;
+      let nx = center.x - contact.point.x;
+      let ny = center.y - contact.point.y;
+      const inside = pointInCurvePath(center, segments);
+      if (inside) { nx = -nx; ny = -ny; }
+      let length = Math.hypot(nx, ny);
+      if (length < 1e-7) {
+        length = Math.hypot(contact.tangent.x, contact.tangent.y) || 1;
+        nx = contact.tangent.y / length;
+        ny = -contact.tangent.x / length;
+      } else {
+        nx /= length; ny /= length;
+      }
+      const normalMotion = moveX * nx + moveY * ny;
+      const tangentTolerance = Math.max(1e-4, Math.hypot(moveX, moveY) * 1e-3);
+      const tangentStep = Math.abs(normalMotion) <= tangentTolerance;
+      const distanceWithinCurveTolerance = nextDistance >= currentDistance - 0.05;
+      if (!tangentStep || !distanceWithinCurveTolerance) return false;
+    }
     foundCurveOverlap = true;
   }
   return foundCurveOverlap;
@@ -903,7 +969,7 @@ function movePlayer(dx, dy) {
         moved = true;
         break;
       }
-      const normal = collisionNormal(nextX, nextY, moveX, moveY);
+      const normal = collisionNormal(nextX, nextY, moveX, moveY, state.x, state.y);
       if (!normal) break;
       const intoWall = moveX * normal.x + moveY * normal.y;
       // The step is already known to intersect the obstacle. Do not let the
