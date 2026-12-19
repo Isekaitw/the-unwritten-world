@@ -267,6 +267,20 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowLeft");
+    // Follow the cave's lower-left curve diagonally through the west-facing mouth.
+    await page.keyboard.down("ArrowDown");
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(350);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.up("ArrowLeft");
+    const caveExit = await page.locator("#coordinates").textContent();
+    const caveExitX = Number(caveExit.split("·")[0].replace("X", "").trim());
+    const caveExitY = Number(caveExit.split("·")[1].replace("Y", "").trim());
+    assert.ok(caveExitX < 1090 && caveExitY > 480,
+      `character can leave through the curved cave mouth: ${caveExit}`);
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("ArrowLeft");
     // Enter the actual water polygon; do not infer diving from the oxygen bar alone.
     await page.keyboard.down("ArrowDown");
     let enteredWater = false;
