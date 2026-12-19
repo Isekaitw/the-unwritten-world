@@ -437,15 +437,19 @@ async function waitForCoordinateChange(page, before) {
     await perfPage.locator("#start-button").click();
     await perfPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
     await perfPage.keyboard.down("ArrowRight");
-    await perfPage.waitForTimeout(450);
-    await perfPage.keyboard.up("ArrowRight");
-    await perfPage.waitForTimeout(700);
+    await perfPage.waitForFunction(() => {
+      const monitor = document.querySelector("#game-performance-monitor")?.textContent || "";
+      return monitor.includes("Vision phases (avg / max ms)") && /raycast: \\d/.test(monitor);
+    }, null, { timeout: 3000 });
     const perfDiagnostics = await perfPage.evaluate(() => ({
       monitor: document.querySelector("#game-performance-monitor")?.textContent || "",
       snapshot: window.__gamePerf?.snapshot()
     }));
     assert.ok(perfDiagnostics.monitor.includes("Vision phases (avg / max ms)"),
       "opt-in monitor displays phase-level vision timings");
+    assert.ok(!perfDiagnostics.monitor.includes("raycast: --"),
+      "phase timings are sampled during active movement, not an idle window");
+    await perfPage.keyboard.up("ArrowRight");
     for (const phase of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
       assert.ok(perfDiagnostics.monitor.includes(phase), `performance monitor includes ${phase} timing`);
     }
