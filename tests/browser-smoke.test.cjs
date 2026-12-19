@@ -295,6 +295,11 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.up("ArrowLeft");
     // Follow the cave's lower-left curve diagonally through the west-facing mouth.
     await page.keyboard.down("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(100);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.down("ArrowDown");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(350);
     await page.keyboard.up("ArrowDown");
