@@ -790,9 +790,13 @@ function collisionNormal(x, y, moveX, moveY) {
     const segments = obstacleCurveSegments(obstacle);
     if (segments) {
       const centerInside = pointInCurvePath(center, segments);
-      const contact = closestPointOnCurvePath(segments, hit);
+      // Use the hitbox center for a stable curve normal. Measuring to the whole
+      // rectangle can return an arbitrary point where the curve crosses the box,
+      // which makes tangent projection stick on concave inner arcs.
+      const centerPoint = { x: center.x, y: center.y, w: 0, h: 0 };
+      const contact = closestPointOnCurvePath(segments, centerPoint);
       if (!contact || contact.distanceSquared >= nearestDistanceSquared) continue;
-      let nx=contact.rectPoint.x-contact.point.x,ny=contact.rectPoint.y-contact.point.y;
+      let nx=center.x-contact.point.x,ny=center.y-contact.point.y;
       if(centerInside){nx=-nx;ny=-ny;}
       let length=Math.hypot(nx,ny);
       if(length<1e-7){
