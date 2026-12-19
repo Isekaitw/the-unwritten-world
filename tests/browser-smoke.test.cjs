@@ -662,11 +662,11 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
     const caveStopY = Number(caveStop.split("·")[1].replace("Y", "").trim());
     assert.ok(caveX > 1350 && caveX < 1425, `curved cave wall blocks entry into solid rock (x=${caveX})`);
     try {
-      await holdUntil(page, "ArrowDown", () => {
+      await holdUntil(page, "ArrowDown", (previousY) => {
         const value = document.querySelector("#coordinates")?.textContent || "";
         const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
-        return Number.isFinite(currentY) && currentY > __PREVIOUS__ + 10;
-      }, 1500);
+        return Number.isFinite(currentY) && currentY > previousY + 10;
+      }, 1500, caveStopY);
     } catch (error) {
       const position = await page.locator("#coordinates").textContent();
       throw new Error(`cave inner-arc slide made no downward progress from ${caveStop}; current=${position}; ${error.message}`);
