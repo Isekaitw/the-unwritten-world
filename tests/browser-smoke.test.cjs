@@ -449,6 +449,7 @@ async function waitForCoordinateChange(page, before) {
     assert.ok(perfDiagnostics.snapshot?.counters?.lastObstacleCount > 0,
       "performance snapshot records active occluders");
     assert.deepEqual(perfPageErrors, [], "opt-in performance diagnostics run without browser errors");
+    console.log("Opt-in performance diagnostics (headless CI only):\\n" + perfDiagnostics.monitor);
     await perfPage.close();
 
     assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
