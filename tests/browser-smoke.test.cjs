@@ -56,6 +56,8 @@ async function waitForCoordinateChange(page, before) {
 
   try {
     await page.goto(`http://127.0.0.1:${address.port}/`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#mobile-joystick").count(), 0,
+      "mobile joystick remains out of the desktop-first MVP");
     await page.waitForFunction(() => {
       const button = document.querySelector("#start-button");
       return button && !button.disabled;
