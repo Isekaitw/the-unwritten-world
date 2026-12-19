@@ -153,8 +153,8 @@ async function waitForCoordinateChange(page, before) {
     });
     await page.locator("#back-to-title").click();
     await page.waitForFunction(() => !document.querySelector("#title-screen").hidden);
-    await page.evaluate(() => localStorage.removeItem("unwritten-world-exploration-save-v2"));
     await page.reload({ waitUntil: "networkidle" });
+    await page.evaluate(() => localStorage.removeItem("unwritten-world-exploration-save-v2"));
     await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
     await page.locator("#start-button").click();
     await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
