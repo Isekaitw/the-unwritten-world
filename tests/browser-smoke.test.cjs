@@ -47,6 +47,15 @@ async function waitForCoordinateChange(page, before) {
   }, before, { timeout: 3000 });
 }
 
+async function holdUntil(page, key, predicate, timeout = 5000) {
+  await page.keyboard.down(key);
+  try {
+    await page.waitForFunction(predicate, null, { timeout });
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
 (async () => {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -68,6 +77,69 @@ async function waitForCoordinateChange(page, before) {
 
     await page.locator("#start-button").click();
     await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+
+    // Isolated L-shaped wall regression: its concave notch stays traversable,
+    // the top arm blocks entry, and tangent movement remains possible.
+    const lWallPage = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+    const lWallErrors = [];
+    lWallPage.on("pageerror", (error) => lWallErrors.push(error.message));
+    lWallPage.on("console", (message) => {
+      if (message.type() === "error") lWallErrors.push(message.text());
+    });
+    await lWallPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await lWallPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await lWallPage.locator("#start-button").click();
+    await lWallPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+
+    const readCoordinate = (axis) => lWallPage.evaluate((key) => {
+      const values = document.querySelector("#coordinates").textContent.match(/X (\\d+) · Y (\\d+)/);
+      return values ? Number(values[key === "x" ? 1 : 2]) : NaN;
+    }, axis);
+    await holdUntil(lWallPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 285;
+    });
+    await holdUntil(lWallPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 900;
+    });
+    await lWallPage.keyboard.down("ArrowDown");
+    await lWallPage.waitForTimeout(1100);
+    await lWallPage.keyboard.up("ArrowDown");
+    const lWallTopStop = await readCoordinate("y");
+    assert.ok(lWallTopStop > 285 && lWallTopStop < 345,
+      `L-wall upper arm blocks movement from the north (y=${lWallTopStop})`);
+
+    await holdUntil(lWallPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1050;
+    }, 3000);
+    await holdUntil(lWallPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 450;
+    }, 3000);
+    await holdUntil(lWallPage, "ArrowLeft", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) < 920;
+    });
+    await lWallPage.keyboard.down("ArrowLeft");
+    await lWallPage.waitForTimeout(650);
+    await lWallPage.keyboard.up("ArrowLeft");
+    const lWallNotchStop = await readCoordinate("x");
+    assert.ok(lWallNotchStop > 880 && lWallNotchStop < 910,
+      `L-wall vertical arm blocks entry while preserving its concave notch (x=${lWallNotchStop})`);
+    await holdUntil(lWallPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 500;
+    });
+    const lWallSlide = await lWallPage.locator("#coordinates").textContent();
+    assert.ok(Number(lWallSlide.split("·")[1].replace("Y", "").trim()) > 500,
+      `player can travel down the open notch beside the L-wall: ${lWallSlide}`);
+    assert.deepEqual(lWallErrors, [], "L-shaped wall regression runs without browser errors");
+    await lWallPage.close();
 
     // Resize across desktop viewports without changing world coordinates.
     const initialWorldPosition = await page.locator("#coordinates").textContent();

@@ -95,6 +95,25 @@ renderer.drawTerrainRegion(fakeTerrainContext, {
 assert.ok(terrainFillRules.includes("evenodd"), "compound terrain uses even-odd fill");
 assert.ok(terrainClipRules.includes("evenodd"), "compound water ripples clip with even-odd fill");
 
+const lWall = obstacles.find((wall) => wall.id === "test-l-wall");
+assert.ok(lWall, "L-shaped wall exists in the test scene");
+const lWallPath = renderer.createPathGeometry(lWall.path.commands);
+const lWallPolygons = renderer.pathGeometryToCollisionPolygons(lWallPath);
+assert.equal(lWallPolygons.length, 1, "L-shaped wall is a single closed collision contour");
+const lWallRing = lWallPolygons[0].points;
+assert.ok(inside({ x: 900, y: 380 }, lWallRing), "L-shaped wall upper arm is solid");
+assert.ok(inside({ x: 850, y: 500 }, lWallRing), "L-shaped wall vertical arm is solid");
+assert.ok(!inside({ x: 930, y: 500 }, lWallRing), "L-shaped wall concave notch remains open");
+assert.ok(!inside({ x: 1080, y: 500 }, lWallRing), "space beyond the L-shaped wall remains open");
+assert.ok(lWallRing.length >= 6, "L-shaped contour retains its full polygon geometry");
+
+const gate = obstacles.find((wall) => wall.id === "test-gate");
+assert.ok(gate?.gate, "test gate remains explicitly marked as a gate");
+const gatePolygons = renderer.pathGeometryToCollisionPolygons(
+  renderer.createPathGeometry(gate.path.commands)
+);
+assert.equal(gatePolygons.length, 1, "gate collision contour remains closed and singular");
+
 const cave = obstacles.find((wall) => wall.id === "test-natural-cave-rim");
 assert.ok(cave, "C-shaped cave rim exists");
 const cavePath = renderer.createPathGeometry(cave.path.commands);
@@ -109,5 +128,7 @@ console.log(JSON.stringify({
   beach: { vertices: renderer.flattenPathGeometry(renderer.createPathGeometry(beach.path.commands))[0].points.length,
     area: Math.round(area(renderer.pathGeometryToCollisionPolygons(renderer.createPathGeometry(beach.path.commands))[0].points)) },
   water: { vertices: renderer.flattenPathGeometry(waterPath)[0].points.length, area: Math.round(area(waterPolygon)) },
+  lWall: { vertices: lWallRing.length, notchOpen: true },
+  gate: { vertices: gatePolygons[0].points.length, gateFlag: gate.gate },
   cave: { vertices: cavePolygon.length, area: Math.round(area(cavePolygon)), interiorOpen: true, westMouthOpen: true }
 }, null, 2));
