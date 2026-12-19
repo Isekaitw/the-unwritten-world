@@ -946,10 +946,47 @@ function tryCurvedTangentStep(currentX, currentY, moveX, moveY, bounds) {
   );
   if (!blockingCurves.length) return null;
 
-  const normal = collisionNormal(nextX, nextY, moveX, moveY, currentX, currentY);
-  if (!normal) return null;
-  let nx = normal.x;
-  let ny = normal.y;
+  const currentHit = playerHitRect(currentX, currentY);
+  const center = {
+    x: currentHit.x + currentHit.w / 2,
+    y: currentHit.y + currentHit.h / 2
+  };
+  let best = null;
+  for (const obstacle of blockingCurves) {
+    const segments = obstacleCurveSegments(obstacle);
+    const contact = closestPointOnCurvePath(segments, currentHit);
+    if (contact && (!best || contact.distanceSquared < best.contact.distanceSquared)) {
+      best = { segments, contact };
+    }
+  }
+  if (!best) return null;
+
+  const { segments } = best;
+  let { contact } = best;
+  const centerInside = pointInCurvePath(center, segments);
+  let nx = contact.rectPoint.x - contact.point.x;
+  let ny = contact.rectPoint.y - contact.point.y;
+  if (contact.distanceSquared < 1e-8) {
+    const centerContact = closestPointOnCurvePath(segments, {
+      x: center.x, y: center.y, w: 0, h: 0
+    });
+    if (!centerContact) return null;
+    nx = center.x - centerContact.point.x;
+    ny = center.y - centerContact.point.y;
+    contact = centerContact;
+  }
+  if (centerInside) { nx = -nx; ny = -ny; }
+
+  let normalLength = Math.hypot(nx, ny);
+  if (normalLength < 1e-7) {
+    const tangentLength = Math.hypot(contact.tangent.x, contact.tangent.y);
+    if (tangentLength < 1e-7) return null;
+    nx = contact.tangent.y / tangentLength;
+    ny = -contact.tangent.x / tangentLength;
+    normalLength = 1;
+  }
+  nx /= normalLength;
+  ny /= normalLength;
 
   // Confirm that the normal points toward free space. This matters at closed
   // PathGeometry seams, where the same local curve can bound either side of
@@ -965,15 +1002,24 @@ function tryCurvedTangentStep(currentX, currentY, moveX, moveY, bounds) {
   );
   if (!positiveProbe && negativeProbe) { nx = -nx; ny = -ny; }
 
-  const intoWall = moveX * nx + moveY * ny;
-  const tangentX = moveX - intoWall * nx;
-  const tangentY = moveY - intoWall * ny;
-  const tangentLength = Math.hypot(tangentX, tangentY);
+  // Use the actual Bézier derivative at the closest contact, not a tangent
+  // inferred from an AABB corner-to-curve vector. The latter can rotate
+  // abruptly as the nearest rectangle edge changes around a bend.
+  let tx = contact.tangent.x;
+  let ty = contact.tangent.y;
+  const tangentLength = Math.hypot(tx, ty);
   if (tangentLength < 1e-7) return null;
+  tx /= tangentLength;
+  ty /= tangentLength;
+  let tangentDistance = moveX * tx + moveY * ty;
+  if (Math.abs(tangentDistance) < 1e-7) return null;
+  if (tangentDistance < 0) { tx = -tx; ty = -ty; tangentDistance = -tangentDistance; }
+  const tangentX = tx * tangentDistance;
+  const tangentY = ty * tangentDistance;
 
-  // A straight tangent chord can cut into a curved boundary. Search shorter
-  // tangent steps and the smallest outward correction that remains collision
-  // free instead of retrying the same projected vector three times.
+  // A straight tangent chord can cut into a curved boundary. Search a small,
+  // bounded set of outward corrections and shorter tangent steps, validating
+  // every candidate against the exact PathGeometry collision test.
   const attempts = [
     [1, 0], [1, 0.25], [1, 0.5], [1, 1], [1, 2],
     [0.5, 0], [0.5, 0.25], [0.25, 0], [0.125, 0]
