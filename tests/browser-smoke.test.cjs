@@ -95,6 +95,7 @@ async function waitForCoordinateChange(page, before) {
     ));
     assert.ok(checkpoint && checkpoint.checkpointActive, "checkpoint interaction persists a checkpoint snapshot");
 
+    await page.keyboard.press("f");
     await page.evaluate(() => window.setPlayerStat("health", 0));
     await page.waitForFunction(() => !document.querySelector("#death-panel").hidden);
     await page.locator("#respawn-button").click();
