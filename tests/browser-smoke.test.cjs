@@ -97,17 +97,14 @@ async function waitForCoordinateChange(page, before) {
     const wallSlide = await page.locator("#coordinates").textContent();
     const slideY = Number(wallSlide.split("·")[1].replace("Y", "").trim());
     assert.ok(slideY > 475, "movement can slide along the wall without sticking");
-    await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(2500);
-    await page.keyboard.up("ArrowLeft");
-    await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(1400);
-    await page.keyboard.up("ArrowUp");
-
-    // Return to the known start point, then activate the checkpoint.
-    await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(450);
-    await page.keyboard.up("ArrowLeft");
+    // Reset to a clean test run so the checkpoint test has a deterministic start.
+    await page.locator("#back-to-title").click();
+    await page.waitForFunction(() => !document.querySelector("#title-screen").hidden);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.evaluate(() => localStorage.removeItem("unwritten-world-exploration-save-v2"));
+    await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await page.locator("#start-button").click();
+    await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(500);
     await page.keyboard.up("ArrowDown");
