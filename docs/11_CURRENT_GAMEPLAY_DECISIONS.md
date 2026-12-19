@@ -1,14 +1,15 @@
 ## 最新盤點補遺（2026-12-19；以此段覆蓋較早快照）
 
-- 最新主分支文件提交：`a47ee207358e6091bf5930cc2ae75cc9722dab0c`；最新程式與回歸測試提交：`6494c8408a2026f382a33efa9d3f3dd82957474b`。
+- 最新 main commit：`4c84e28e82b4b21fbc5553e63ff1d9c2d8f9bc1b`；最新效能診斷程式提交：`957727410e740a079b7fda0f6f983384ef0522b7`。
 - 現行方向為桌面優先的俯視 2D。正式入口是 `index.html` 載入的 `js/mvp.js`；`js/main.js` 是未載入的舊入口，僅保留歷史參考。
 - PathGeometry、曲線碰撞、曲線碰撞法線與重疊狀態下的安全脫離步進已有第一版實作；C 形洞穴內弧滑動及西側洞口離開已納入 Chromium 瀏覽器回歸。
 - 商人購買採單次交易存檔；存檔點寫入失敗不再假裝啟動；載入不完整舊存檔時，缺少的角色數值會回到預設值；死亡／復活會清除殘留面板狀態。
 - 複合地形與水域改用 even-odd 填充／裁切，讓地形視覺洞口與碰撞資料一致。
-- 效能診斷已擴充為可選的視野階段量測：geometry、raycast、mask-feather、shadow-projection、shadow-composite，並記錄遮擋物／頂點、射線 AABB／多邊形檢查及陰影多邊形數。僅在網址加 `?perf=1` 時啟用，不改變一般遊玩渲染設定。
-- Chromium 回歸已於程式／測試提交 `6494c84` 通過，包含一般模式不載入效能監測、`?perf=1` 顯示階段數據及無瀏覽器錯誤：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50465824871。
-- 最近一次已通過的前一版完整回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461098540；Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461097535。
-- 仍未宣稱完成：真實使用者瀏覽器的人工視覺驗收、T490s 實機效能測量、長時間遊玩與所有解析度下的視野／陰影檢查。CI 的 headless Chromium 數據不代表 T490s 效能。
+- 效能診斷僅在 `?perf=1` 啟用，拆分 geometry、raycast、mask-feather、shadow-projection、shadow-composite 五階段；提供最近 180 幀間隔、平均／P95／最大 frame time、樣本數、各函式與階段耗時，並記錄遮擋物／頂點、射線檢查及陰影多邊形數。Console snapshot 保留最近一次完成的量測窗口。
+- Chromium 回歸已於 `4c84e28` 通過，包含場景資料、地形幾何、開始載入、鍵盤移動、任務／背包、存檔點、死亡復活、存檔重載、商人交易、閘門、洞穴曲線滑動與出口、水域氧氣、DPR 2 初始化及效能診斷回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50467133295。
+- GitHub Pages 部署已於同一提交通過：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50467131935。
+- CI headless Chromium 的短時效能樣本會隨 runner 負載波動（近期約 42–58 FPS），只用來驗證量測功能及追蹤回歸，不可視為 T490s 效能結果或正式基準。
+- 仍未宣稱完成：T490s 實機效能測量、桌面實機視覺驗收、長時間遊玩與所有解析度下的視野／陰影檢查。headless CI 不能替代真實硬體驗收。
 - 手機／平板仍是次要驗收目標；保留既有可重用觸控支援，不把手機測試當成本階段主要阻塞。
 ---
 ## 最新盤點補遺（2026-12-19）
