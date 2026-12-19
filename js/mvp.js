@@ -890,7 +890,10 @@ function movePlayer(dx, dy) {
       const normal = collisionNormal(nextX, nextY, moveX, moveY);
       if (!normal) break;
       const intoWall = moveX * normal.x + moveY * normal.y;
-      if (intoWall >= -1e-7) break;
+      // The step is already known to intersect the obstacle. Do not let the
+      // normal's orientation veto tangent motion: closed concave paths can
+      // select either side of a narrow wall band, while the exact collision
+      // check below remains the authority for accepting the projected step.
       const slideX = moveX - intoWall * normal.x;
       const slideY = moveY - intoWall * normal.y;
       if (Math.hypot(slideX, slideY) < 1e-7) break;

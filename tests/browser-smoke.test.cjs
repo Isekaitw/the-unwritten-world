@@ -661,13 +661,16 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     const caveX = Number(caveStop.split("·")[0].replace("X", "").trim());
     const caveStopY = Number(caveStop.split("·")[1].replace("Y", "").trim());
     assert.ok(caveX > 1350 && caveX < 1425, `curved cave wall blocks entry into solid rock (x=${caveX})`);
-    await page.keyboard.down("ArrowDown");
-    await page.waitForFunction((previousY) => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
-      return Number.isFinite(currentY) && currentY > previousY + 10;
-    }, caveStopY, { timeout: 1500 });
-    await page.keyboard.up("ArrowDown");
+    try {
+      await holdUntil(page, "ArrowDown", () => {
+        const value = document.querySelector("#coordinates")?.textContent || "";
+        const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+        return Number.isFinite(currentY) && currentY > __PREVIOUS__ + 10;
+      }, 1500);
+    } catch (error) {
+      const position = await page.locator("#coordinates").textContent();
+      throw new Error(`cave inner-arc slide made no downward progress from ${caveStop}; current=${position}; ${error.message}`);
+    }
     const caveSlide = await page.locator("#coordinates").textContent();
     const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
     const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
