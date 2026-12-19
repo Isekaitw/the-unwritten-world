@@ -1460,6 +1460,8 @@ const perfCounters = {
   lastRayAabbChecks: 0, lastRayPolygonChecks: 0, lastShadowPolygonCount: 0
 };
 const perfVisionPhases = Object.create(null);
+const perfLastTimings = Object.create(null);
+const perfLastVisionPhases = Object.create(null);
 function perfMeasureVisionPhase(name, startedAt) {
   if (!PERF_ENABLED) return;
   const elapsed = performance.now() - startedAt;
@@ -1520,6 +1522,11 @@ function perfRender(timestamp) {
     lines.push(metric && metric.calls > 0
       ? name + ": avg " + (metric.total / metric.calls).toFixed(3) + " / max " + metric.max.toFixed(3) + " ms (" + metric.calls + ")"
       : name + ": --");
+    if (metric && metric.calls > 0) {
+      perfLastTimings[name] = {
+        averageMs: metric.total / metric.calls, maxMs: metric.max, calls: metric.calls
+      };
+    }
     if (metric) {
       metric.total = 0;
       metric.max = 0;
@@ -1536,6 +1543,11 @@ function perfRender(timestamp) {
   for (const name of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
     const metric = perfVisionPhases[name];
     lines.push("  " + name + ": " + (metric && metric.calls > 0 ? (metric.total / metric.calls).toFixed(3) + " / " + metric.max.toFixed(3) : "--"));
+    if (metric && metric.calls > 0) {
+      perfLastVisionPhases[name] = {
+        averageMs: metric.total / metric.calls, maxMs: metric.max, calls: metric.calls
+      };
+    }
     if (metric) {
       metric.total = 0;
       metric.max = 0;
@@ -1569,8 +1581,8 @@ if (PERF_ENABLED) {
     snapshot: () => ({
       frameIntervalsMs: [...perfFrameSamples],
       counters: { ...perfCounters },
-      visionPhases: Object.fromEntries(Object.entries(perfVisionPhases).map(([key, value]) => [key, { ...value }])),
-      timings: Object.fromEntries(Object.entries(perfDurations).map(([key, value]) => [key, { ...value }]))
+      visionPhases: Object.fromEntries(Object.entries(perfLastVisionPhases).map(([key, value]) => [key, { ...value }])),
+      timings: Object.fromEntries(Object.entries(perfLastTimings).map(([key, value]) => [key, { ...value }]))
     })
   };
 }
