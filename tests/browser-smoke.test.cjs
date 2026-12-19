@@ -132,8 +132,8 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     }, 1500);
     await holdUntil(lWallPage, "ArrowRight", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1050;
-    }, 3000);
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1070;
+    }, 3500);
     await holdUntil(lWallPage, "ArrowDown", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) > 450;
