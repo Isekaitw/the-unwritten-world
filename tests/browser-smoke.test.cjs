@@ -460,7 +460,7 @@ async function waitForCoordinateChange(page, before) {
       "phase timings are sampled during active movement, not an idle window");
     assert.ok(!perfDiagnostics.monitor.includes("FPS(avg): --"),
       "frame interval sampling warms up before the first performance report");
-    assert.match(perfDiagnostics.monitor, /Frame samples: [1-9]\\d*/,
+    assert.match(perfDiagnostics.monitor, /Frame samples: [1-9]\d*/,
       "performance monitor reports the number of frame samples behind its averages");
     const frameStats = perfDiagnostics.snapshot?.frameStats;
     assert.ok(frameStats?.sampleCount >= 10,
