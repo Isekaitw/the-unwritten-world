@@ -22,7 +22,8 @@
       <h1 id="game-title">零界紀元</h1>
       <p class="subtitle">THE UNWRITTEN WORLD</p>
       <p class="title-copy">有些記錄消失了，有些地方仍記得。</p>
-      <button id="start-button" class="primary-button" type="button">開始探索 <span aria-hidden="true">↗</span></button>
+      <button id="start-button" class="primary-button" type="button" disabled>載入中…</button>
+      <p id="title-load-status" class="title-copy" role="status" aria-live="polite">正在載入場景資料…</p>
     </section>
 
     <section id="game-screen" class="game-screen" hidden aria-labelledby="scene-title">
@@ -124,7 +125,7 @@
         <div class="quest-category" data-quest-category="challenge" role="tabpanel" hidden>
         </div>
       </section>
-      <p class="mvp-help">操作：WASD／方向鍵移動；靠近物件後按 F 互動；E 開啟背包、T 開啟任務、Esc 關閉面板或對話。進度會自動儲存在本機；啟動存檔點可設定死亡後的復活位置。</p>
+      <p class="mvp-help">操作：WASD／方向鍵移動；靠近物件後按 F 互動；E 開啟背包、T 開啟任務。進度會自動儲存在本機；啟動存檔點可設定死亡後的復活位置。</p>
 
       <section id="death-panel" class="death-panel" hidden aria-labelledby="death-title">
         <div class="death-card">

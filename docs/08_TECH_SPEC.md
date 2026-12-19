@@ -980,9 +980,9 @@ Canvas、分層 DOM/CSS 或混合渲染尚未定案。先檢查現有程式與�
 
 ---
 
-## 長期 2.5D 混合式渲染方向（2026-11-10）
+## 歷史方向存檔：2.5D 混合式渲染（2026-11-10；已由俯視 2D 決策取代）
 
-- 長期目標採高品質 2.5D 混合式；技術設計與分階段驗收詳見 docs/14_2_5D_RENDERING_SPEC.md。
+- 本節僅保留當時的 2.5D 探索紀錄，不再作為現行開發目標；現行方向以 `docs/12_SPEC_AUTHORITY_AND_STATUS.md` 與 `docs/14_TOP_DOWN_2D_RENDERING_SPEC.md` 為準。
 - 現況仍是 DOM/CSS 場景與 Canvas 2D 視野／遮罩的混合原型，不是完整 2.5D renderer，也不是 3D 場景引擎。
 - 保留原生 JavaScript、HTML/CSS、Canvas 2D、JSON、靜態 GitHub Pages 與零預算限制；先建立責任清楚的分層場景呈現，不全面重寫。
 - 遊戲模擬與呈現分離：移動、碰撞、互動、世界狀態不可依賴畫面是否繪製；渲染器不得成為玩法規則的唯一資料來源。

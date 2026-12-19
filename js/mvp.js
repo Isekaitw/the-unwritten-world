@@ -5,6 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 const titleScreen = $("#title-screen");
 const gameScreen = $("#game-screen");
 const startButton = $("#start-button");
+const titleLoadStatus = $("#title-load-status");
 const backButton = $("#back-to-title");
 const questToggle = $("#quest-toggle");
 const inventoryToggle = $("#inventory-toggle");
@@ -383,6 +384,7 @@ function showTitle() {
   deathPanel.hidden = true;
   state.dialogueOpen = false;
   state.marketOpen = false;
+  startButton.disabled = Boolean(sceneDataLoadError);
   startButton.focus();
 }
 function startExploration() {
@@ -1263,12 +1265,12 @@ function tick(timestamp) {
   }
   if (state.diving) {
     const previousOxygen = playerStats.oxygen;
-    playerStats.oxygen = Math.max(0, playerStats.oxygen - (100 / 60) * elapsedSeconds);
+    playerStats.oxygen = Math.max(0, playerStats.oxygen - (100 / 60) * dt);
     updateOxygenIndicator();
     if (playerStats.oxygen === 0 && previousOxygen > 0) handlePlayerDeath();
   } else if (playerStats.oxygen < 100) {
     // Recover continuously on land; an empty oxygen tank takes 30 seconds to refill.
-    playerStats.oxygen = Math.min(100, playerStats.oxygen + (100 / 30) * elapsedSeconds);
+    playerStats.oxygen = Math.min(100, playerStats.oxygen + (100 / 30) * dt);
     updateOxygenIndicator();
   }
   if (timestamp - state.lastSaveTime >= SAVE_INTERVAL_MS) {
@@ -1449,14 +1451,20 @@ const sceneDataReady = loadScenePackage().then((packageData) => {
   rebuildCollisionGrid();
   const sceneTitle = $("#scene-title");
   if (sceneTitle) sceneTitle.textContent = packageData.name;
+  startButton.disabled = false;
+  titleLoadStatus.hidden = true;
   return packageData;
 }).catch((error) => {
   sceneDataLoadError = error;
   console.error("Scene data failed to load:", error);
-  statusMessage.textContent = "場景資料載入失敗，請重新整理頁面後再試。";
+  titleLoadStatus.textContent = "場景資料載入失敗，請重新整理頁面後再試。";
+  titleLoadStatus.hidden = false;
+  startButton.disabled = true;
   return null;
 });
 startButton.addEventListener("click", async () => {
+  if (state.started || startButton.disabled) return;
+  startButton.disabled = true;
   const packageData = await sceneDataReady;
   if (!packageData || sceneDataLoadError) return;
   startExploration();
@@ -1518,7 +1526,7 @@ document.querySelectorAll("[data-inventory-filter]").forEach((button) => {
 document.addEventListener("keydown", (event) => {
   if (!state.started || event.repeat) return;
   if (state.marketOpen) {
-    if (event.key === "f" || event.key === "F" || event.key === "Escape") {
+    if (event.key === "f" || event.key === "F") {
       event.preventDefault();
       closeMarketPanel();
     }
@@ -1527,9 +1535,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "t" || event.key === "T") { event.preventDefault(); toggleOverlayPanel(questPanel, questToggle, "questOpen"); return; }
   if (event.key === "e" || event.key === "E") { event.preventDefault(); toggleOverlayPanel(inventoryPanel, inventoryToggle, "inventoryOpen"); return; }
   if (event.key === "f" || event.key === "F") { event.preventDefault(); interact(); return; }
-  if (event.key === "Escape" && state.dialogueOpen) { event.preventDefault(); closeDialogue(); saveProgress(); return; }
-  if (event.key === "Escape" && state.inventoryOpen) { event.preventDefault(); toggleOverlayPanel(inventoryPanel, inventoryToggle, "inventoryOpen"); return; }
-  if (event.key === "Escape" && state.questOpen) { event.preventDefault(); toggleOverlayPanel(questPanel, questToggle, "questOpen"); return; }
   const direction = keyMap[event.key];
   if (direction && state.started && !state.dialogueOpen && !state.marketOpen && !state.questOpen && !state.inventoryOpen) { event.preventDefault(); state.keys.add(direction); }
 });
