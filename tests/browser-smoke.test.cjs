@@ -107,6 +107,12 @@ async function waitForCoordinateChange(page, before) {
 
     await page.locator("#back-to-title").click();
     await page.waitForFunction(() => !document.querySelector("#title-screen").hidden);
+    await page.evaluate(() => {
+      const key = "unwritten-world-exploration-save-v2";
+      const save = JSON.parse(localStorage.getItem(key));
+      save.inventoryOpen = true;
+      localStorage.setItem(key, JSON.stringify(save));
+    });
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
     await page.locator("#start-button").click();
@@ -115,6 +121,32 @@ async function waitForCoordinateChange(page, before) {
       const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
       return match && Math.abs(Number(match[1]) - checkpointY) <= 2;
     }, Math.round(checkpoint.y), { timeout: 3000 });
+    assert.ok(await page.locator("#inventory-panel").evaluate((panel) => panel.hidden),
+      "session-only inventory overlay does not reopen after loading a save");
+
+    await page.evaluate(() => {
+      window.setPlayerStat("health", 50);
+      window.setPlayerStat("oxygen", 40);
+    });
+    await page.locator("#back-to-title").click();
+    await page.waitForFunction(() => !document.querySelector("#title-screen").hidden);
+    await page.evaluate(() => localStorage.removeItem("unwritten-world-exploration-save-v2"));
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await page.locator("#start-button").click();
+    await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    assert.ok(await page.evaluate(() => localStorage.getItem("unwritten-world-exploration-checkpoint-v1") === null),
+      "starting a fresh game clears a stale checkpoint");
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
+    const resetStats = await page.evaluate(() => ({
+      health: document.querySelector("#stat-health-value").textContent,
+      oxygen: document.querySelector("#stat-oxygen-value").textContent,
+      wallet: document.querySelector("#inventory-wallet-balance").textContent
+    }));
+    assert.equal(resetStats.health, "100 / 100", "fresh game resets health");
+    assert.equal(resetStats.oxygen, "100.0 / 100", "fresh game resets oxygen");
+    assert.equal(resetStats.wallet, "$100", "fresh game resets wallet");
 
     assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
     console.log("Browser smoke regression: PASS");

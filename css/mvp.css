@@ -380,8 +380,7 @@ body:has(#game-screen:not([hidden])) { overflow: hidden; }
   margin: 0;
   pointer-events: none;
 }
-#game-screen:not([hidden]) .scene-toolbar > div:first-child,
-#game-screen:not([hidden]) #back-to-title { display: none !important; }
+#game-screen:not([hidden]) .scene-toolbar > div:first-child { display: none !important; }
 #game-screen:not([hidden]) .scene-toolbar-actions {
   display: flex;
   justify-content: flex-end;
