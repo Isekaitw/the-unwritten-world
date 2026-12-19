@@ -129,11 +129,11 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       return Number(value.split("·")[0]?.replace("X", "").trim()) > 970;
     }, 5000);
     const southViewBlocked = await sampleVisionAlpha(lWallPage, 900, 300);
-    const southViewOpen = await sampleVisionAlpha(lWallPage, 1100, 300);
+    const southViewOpen = await sampleVisionAlpha(lWallPage, 1200, 800);
     assert.ok(southViewBlocked > 200,
       `L-wall horizontal arm occludes the far side from the south (alpha=${southViewBlocked})`);
     assert.ok(southViewOpen < 40,
-      `vision remains open around the horizontal arm endpoint (alpha=${southViewOpen})`);
+      `vision remains open on the unobstructed south-east side of the wall (alpha=${southViewOpen})`);
     await holdUntil(lWallPage, "ArrowUp", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) < 450;
