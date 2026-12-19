@@ -1,8 +1,12 @@
-<!-- CURRENT IMPLEMENTATION STATUS ADDENDUM 2026-11-06: The gameplay vision below remains authoritative. -->
+<!-- CURRENT IMPLEMENTATION STATUS ADDENDUM 2026-12-19: This current status and docs/12 authority index supersede the 2026-10-22 2.5D snapshot below. -->
 
 # 目前玩法原型狀態補遺（2026-11-06）
 
 以下只補充目前程式盤點，不把原型當成正式章節完成。
+
+- **現行玩法方向：** 正俯視 2D、桌面瀏覽器優先；玩家直接操控單一主角探索、觀察環境、接近物件並互動、發現秘密及改變世界狀態。不得把舊版 2.5D／等角描述當成現行要求。
+- **現行操作基準：** 桌面移動使用 WASD／方向鍵；F 互動、E 背包、T 任務；不以場景點擊觸發互動。細節以 `docs/13_IMPLEMENTATION_START_HERE.md` 與 `docs/11_CURRENT_GAMEPLAY_DECISIONS.md` 為準。
+- 本文件下方 2026-10-22 的 2.5D 玩法方向為歷史快照，已由 2026-12-19 的俯視 2D 決策取代。
 
 | 系統 | 目前程式狀態 | 正式規劃判讀 |
 |---|---|---|
@@ -23,7 +27,7 @@
 
 <!-- SPEC REVISION ADDENDUM 2026-10-22: Supersedes click-hotspot-as-core-gameplay passages. -->
 
-# 規格修訂補遺（2026-10-22）—直接操控與探索玩法
+# 歷史玩法方向快照（2026-10-22；2.5D 描述已由俯視 2D 決策取代）
 
 > **[已確認]** 核心方向；**[既有原型]** 點擊熱點互動；**[待開發]** 尚未實作；**[待決]** 數值細節未定。與舊文衝突時以本節為準。
 
