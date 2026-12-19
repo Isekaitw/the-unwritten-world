@@ -706,21 +706,31 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
 
     // Sustain movement along the inner arc, then reverse direction along the
     // same boundary. This catches short one-step passes that still stick later.
-    await holdUntil(page, "ArrowDown", (previousY) => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
-      return Number.isFinite(currentY) && currentY > previousY + 55;
-    }, 3000, caveSlideY);
+    try {
+      await holdUntil(page, "ArrowDown", (previousY) => {
+        const value = document.querySelector("#coordinates")?.textContent || "";
+        const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+        return Number.isFinite(currentY) && currentY > previousY + 55;
+      }, 3000, caveSlideY);
+    } catch (error) {
+      const position = await page.locator("#coordinates").textContent();
+      throw new Error(`cave inner-arc sustained slide stalled: start=Y ${caveSlideY}; current=${position}; ${error.message}`);
+    }
     const caveLongSlide = await page.locator("#coordinates").textContent();
     const caveLongX = Number(caveLongSlide.split("·")[0].replace("X", "").trim());
     const caveLongY = Number(caveLongSlide.split("·")[1].replace("Y", "").trim());
     assert.ok(caveLongY > caveSlideY + 55 && caveLongX < 1425,
       `character sustains movement along the curved inner wall: ${caveSlide} -> ${caveLongSlide}`);
-    await holdUntil(page, "ArrowUp", (previousY) => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
-      return Number.isFinite(currentY) && currentY < previousY - 35;
-    }, 3000, caveLongY);
+    try {
+      await holdUntil(page, "ArrowUp", (previousY) => {
+        const value = document.querySelector("#coordinates")?.textContent || "";
+        const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+        return Number.isFinite(currentY) && currentY < previousY - 35;
+      }, 3000, caveLongY);
+    } catch (error) {
+      const position = await page.locator("#coordinates").textContent();
+      throw new Error(`cave inner-arc reverse slide stalled: start=Y ${caveLongY}; current=${position}; ${error.message}`);
+    }
     const caveReverse = await page.locator("#coordinates").textContent();
     const caveReverseX = Number(caveReverse.split("·")[0].replace("X", "").trim());
     const caveReverseY = Number(caveReverse.split("·")[1].replace("Y", "").trim());
