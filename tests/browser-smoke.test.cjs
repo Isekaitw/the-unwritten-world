@@ -375,7 +375,12 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.up("ArrowLeft");
     await page.keyboard.down("ArrowDown");
     await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      const x = Number(value.split("·")[0]?.replace("X", "").trim());
+      const y = Number(value.split("·")[1]?.replace("Y", "").trim());
+      return Number.isFinite(x) && Number.isFinite(y) && x < 1090 && y > 480;
+    }, null, { timeout: 2500 });
     await page.keyboard.up("ArrowDown");
     await page.keyboard.up("ArrowLeft");
     const caveExit = await page.locator("#coordinates").textContent();
