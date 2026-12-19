@@ -439,7 +439,7 @@ async function waitForCoordinateChange(page, before) {
     await perfPage.keyboard.down("ArrowRight");
     await perfPage.waitForFunction(() => {
       const monitor = document.querySelector("#game-performance-monitor")?.textContent || "";
-      return monitor.includes("Vision phases (avg / max ms)") && /raycast: \\d/.test(monitor);
+      return monitor.includes("Vision phases (avg / max ms)") && /raycast: \d/.test(monitor);
     }, null, { timeout: 3000 });
     const perfDiagnostics = await perfPage.evaluate(() => ({
       monitor: document.querySelector("#game-performance-monitor")?.textContent || "",
