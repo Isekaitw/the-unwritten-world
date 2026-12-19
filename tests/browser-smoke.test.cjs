@@ -47,10 +47,10 @@ async function waitForCoordinateChange(page, before) {
   }, before, { timeout: 3000 });
 }
 
-async function holdUntil(page, key, predicate, timeout = 5000) {
+async function holdUntil(page, key, predicate, timeout = 5000, argument = null) {
   await page.keyboard.down(key);
   try {
-    await page.waitForFunction(predicate, null, { timeout });
+    await page.waitForFunction(predicate, argument, { timeout });
   } finally {
     await page.keyboard.up(key);
   }
