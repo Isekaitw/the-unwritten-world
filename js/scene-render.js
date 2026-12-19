@@ -600,10 +600,10 @@ export function drawTerrainRegion(ctx, region) {
   ctx.save();
   tracePathGeometry(ctx, region.path);
   ctx.fillStyle = cssLinearGradient(ctx, bounds.x, bounds.y, bounds.w, bounds.h, 145, style.stops);
-  ctx.fill();
+  ctx.fill("evenodd");
   if (region.surface === "water") {
     tracePathGeometry(ctx, region.path);
-    ctx.clip();
+    ctx.clip("evenodd");
     ctx.lineCap = "round";
     for (const ripple of (region.ripples || [])) {
       ctx.save();

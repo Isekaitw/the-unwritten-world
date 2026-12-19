@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 
 const rendererSource = fs.readFileSync("js/scene-render.js", "utf8").replace(/\bexport\s+/g, "");
-const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons, buildWall, drawWall };")();
+const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons, buildWall, drawWall, drawTerrainRegion };")();
 const scene = JSON.parse(fs.readFileSync("data/scenes/test-coast-ruins.json", "utf8"));
 const regions = scene.chunks.flatMap((chunk) => chunk.terrainRegions);
 const obstacles = scene.chunks.flatMap((chunk) => chunk.obstacles);
@@ -78,6 +78,22 @@ const fakeContext = {
 renderer.drawWall(fakeContext, compoundWall);
 assert.ok(fillRules.includes("evenodd"), "compound wall drawing uses even-odd fill");
 assert.ok(clipRules.includes("evenodd"), "compound wall drawing clips with even-odd fill");
+
+
+const terrainFillRules = [], terrainClipRules = [];
+const fakeTerrainContext = {
+  save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+  stroke() {}, fill(rule) { terrainFillRules.push(rule); }, clip(rule) { terrainClipRules.push(rule); },
+  createLinearGradient() { return { addColorStop() {} }; }
+};
+renderer.drawTerrainRegion(fakeTerrainContext, {
+  surface: "water",
+  path: compoundPath,
+  bounds: { x: 0, y: 0, w: 100, h: 100 },
+  ripples: []
+});
+assert.ok(terrainFillRules.includes("evenodd"), "compound terrain uses even-odd fill");
+assert.ok(terrainClipRules.includes("evenodd"), "compound water ripples clip with even-odd fill");
 
 const cave = obstacles.find((wall) => wall.id === "test-natural-cave-rim");
 assert.ok(cave, "C-shaped cave rim exists");
