@@ -449,6 +449,8 @@ async function waitForCoordinateChange(page, before) {
       "opt-in monitor displays phase-level vision timings");
     assert.ok(!perfDiagnostics.monitor.includes("raycast: --"),
       "phase timings are sampled during active movement, not an idle window");
+    assert.ok(!perfDiagnostics.monitor.includes("FPS(avg): --"),
+      "frame interval sampling warms up before the first performance report");
     await perfPage.keyboard.up("ArrowRight");
     for (const phase of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
       assert.ok(perfDiagnostics.monitor.includes(phase), `performance monitor includes ${phase} timing`);
