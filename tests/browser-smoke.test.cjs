@@ -267,31 +267,42 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowLeft");
+    // Enter the actual water polygon; do not infer diving from the oxygen bar alone.
     await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(1500);
+    let enteredWater = false;
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(250);
+      const status = await page.locator("#status-message").textContent();
+      if (status.includes("已進入測試水域")) { enteredWater = true; break; }
+    }
     await page.keyboard.up("ArrowDown");
-
-    // Underwater oxygen drains continuously and begins recovering after leaving water.
-    await page.evaluate(() => window.setPlayerStat("oxygen", 50));
-    await page.waitForFunction(() => !document.querySelector("#oxygen-indicator").hidden);
-    await page.waitForTimeout(1200);
-    const underwaterOxygen = await page.locator("#stat-oxygen-value").textContent();
-    const underwaterValue = Number.parseFloat(underwaterOxygen);
     const waterEntryDiagnostics = await page.evaluate(() => ({
       coordinates: document.querySelector("#coordinates").textContent,
       status: document.querySelector("#status-message").textContent
     }));
-    assert.ok(underwaterValue < 50,
-      `oxygen should drain underwater: value=${underwaterValue}, state=${JSON.stringify(waterEntryDiagnostics)}`);
+    assert.ok(enteredWater, `player should enter the water polygon: ${JSON.stringify(waterEntryDiagnostics)}`);
+
+    // Underwater oxygen drains continuously and begins recovering after leaving water.
+    await page.evaluate(() => window.setPlayerStat("oxygen", 50));
+    await page.waitForTimeout(1200);
+    const underwaterValue = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
+    assert.ok(underwaterValue < 50, `oxygen should drain underwater: value=${underwaterValue}`);
+
     await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(1000);
+    let leftWater = false;
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(250);
+      const status = await page.locator("#status-message").textContent();
+      if (status.includes("已離開測試水域")) { leftWater = true; break; }
+    }
     await page.keyboard.up("ArrowUp");
-    await page.waitForTimeout(1000);
-    const landOxygen = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
     const oxygenExitDiagnostics = await page.evaluate(() => ({
       coordinates: document.querySelector("#coordinates").textContent,
       status: document.querySelector("#status-message").textContent
     }));
+    assert.ok(leftWater, `player should leave the water polygon: ${JSON.stringify(oxygenExitDiagnostics)}`);
+    await page.waitForTimeout(1000);
+    const landOxygen = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
     assert.ok(landOxygen > underwaterValue,
       `oxygen should recover on land: underwater=${underwaterValue}, land=${landOxygen}, state=${JSON.stringify(oxygenExitDiagnostics)}`);
 
