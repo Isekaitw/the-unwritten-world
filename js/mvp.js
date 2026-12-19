@@ -390,6 +390,21 @@ function showTitle() {
 function startExploration() {
   stopInput();
   const saved = loadProgress();
+  if (!saved) {
+    for (const key of Object.keys(playerStats)) playerStats[key] = 100;
+    inventoryQuantities = {};
+    inventoryCapacity = 20;
+    walletBalance = 100;
+    selectedInventoryItem = null;
+    state.inventory = [];
+    state.questOpen = false;
+    state.inventoryOpen = false;
+    state.checkpointActive = false;
+    state.damageZoneContact = false;
+    try { localStorage.removeItem(CHECKPOINT_KEY); } catch (error) {
+      console.warn("Unable to clear an old checkpoint for a new game:", error);
+    }
+  }
   state.x = saved ? saved.x : 180; state.y = saved ? saved.y : 180;
   state.diving = false;
   state.dead = Boolean(saved?.dead);
@@ -473,8 +488,11 @@ function obstacleCollisionPolygons(obstacle) {
   obstacleGeometryCache.set(obstacle, polygons);
   return polygons;
 }
+function obstacleRings(obstacle) {
+  return obstacleCollisionPolygons(obstacle).map((ring) => ring.points);
+}
 function obstacleVertices(obstacle) {
-  return obstacleCollisionPolygons(obstacle)[0]?.points || [];
+  return obstacleRings(obstacle).flat();
 }
 function pointInPolygon(p,poly) {
   let inside=false;
@@ -924,7 +942,7 @@ function drawVision() {
   const radius = VISION.baseRadius * (0.48 + brightness * 0.52) * (1 - fog * 0.68);
   const opaque = obstacles.filter((o) => !(o.gate && state.gateOpen));
   const visionGeometry = opaque.map((obstacle) => ({
-    obstacle, vertices: obstacleVertices(obstacle), bounds: obstacle
+    obstacle, rings: obstacleRings(obstacle), vertices: obstacleVertices(obstacle), bounds: obstacle
   }));
   const view = { x: 0, y: 0, w: width, h: height };
 
@@ -970,8 +988,10 @@ function drawVision() {
       // If the origin is inside a concave polygon's AABB, its first polygon
       // edge can occur before the AABB exit; always keep the exact test.
       if (originInsideBounds || boundsHit < distance) {
-        const hit = rayPolygonDistance(sourceX, sourceY, dirX, dirY, geometry.vertices);
-        if (hit < distance) distance = hit;
+        for (const ring of geometry.rings) {
+          const hit = rayPolygonDistance(sourceX, sourceY, dirX, dirY, ring);
+          if (hit < distance) distance = hit;
+        }
       }
     }
     if (!Number.isFinite(distance) || distance < 0) continue;
@@ -1028,23 +1048,25 @@ function drawVision() {
   const FAR = 4000;
   // Projection coordinates are calculated once per obstacle for this frame.
   for (const geometry of visionGeometry) {
-    const corners = geometry.vertices.map((point) => [point.x, point.y]);
-    const projected = corners.map(([x, y]) => {
-      const dx = x - sourceX, dy = y - sourceY;
-      const length = Math.hypot(dx, dy) || 1;
-      return [x + dx / length * FAR, y + dy / length * FAR];
-    });
     geometry.shadowPolygons = [];
-    for (let i = 0; i < corners.length; i++) {
-      const j = (i + 1) % corners.length;
-      const polygon = [corners[i], corners[j], projected[j], projected[i]];
-      let area = 0;
-      for (let k = 0; k < polygon.length; k++) {
-        const p = polygon[k], q = polygon[(k + 1) % polygon.length];
-        area += p[0] * q[1] - q[0] * p[1];
+    for (const ring of geometry.rings) {
+      const corners = ring.map((point) => [point.x, point.y]);
+      const projected = corners.map(([x, y]) => {
+        const dx = x - sourceX, dy = y - sourceY;
+        const length = Math.hypot(dx, dy) || 1;
+        return [x + dx / length * FAR, y + dy / length * FAR];
+      });
+      for (let i = 0; i < corners.length; i++) {
+        const j = (i + 1) % corners.length;
+        const polygon = [corners[i], corners[j], projected[j], projected[i]];
+        let area = 0;
+        for (let k = 0; k < polygon.length; k++) {
+          const p = polygon[k], q = polygon[(k + 1) % polygon.length];
+          area += p[0] * q[1] - q[0] * p[1];
+        }
+        if (area < 0) polygon.reverse();
+        geometry.shadowPolygons.push(polygon);
       }
-      if (area < 0) polygon.reverse();
-      geometry.shadowPolygons.push(polygon);
     }
   }
 
@@ -1060,14 +1082,17 @@ function drawVision() {
     const vertices = geometry.vertices;
     const trace = () => {
       ctx.beginPath();
-      ctx.moveTo(vertices[0].x, vertices[0].y);
-      for (let i = 1; i < vertices.length; i++) ctx.lineTo(vertices[i].x, vertices[i].y);
-      ctx.closePath();
+      for (const ring of geometry.rings) {
+        if (!ring.length) continue;
+        ctx.moveTo(ring[0].x, ring[0].y);
+        for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i].x, ring[i].y);
+        ctx.closePath();
+      }
     };
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = "#000";
     trace();
-    ctx.fill();
+    ctx.fill("evenodd");
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
     ctx.shadowColor = "rgba(0,0,0,0.38)";
@@ -1080,10 +1105,10 @@ function drawVision() {
     ctx.restore();
     ctx.globalCompositeOperation = "destination-out";
     trace();
-    ctx.fill();
+    ctx.fill("evenodd");
     ctx.save();
     trace();
-    ctx.clip();
+    ctx.clip("evenodd");
     ctx.globalCompositeOperation = "source-over";
     ctx.beginPath();
     for (const other of visionGeometry) {
@@ -1709,7 +1734,7 @@ function loadProgress() {
     if (!applySnapshot(data)) return null;
     // Overlay visibility is session UI state, not saved progress. Always enter gameplay with quests closed.
     state.questOpen = false;
-    state.inventoryOpen = Boolean(data.inventoryOpen);
+    state.inventoryOpen = false;
     state.checkpointActive = Boolean(data.checkpointActive);
     return data;
   } catch (error) {

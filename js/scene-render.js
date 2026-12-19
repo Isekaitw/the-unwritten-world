@@ -403,29 +403,30 @@ export const WALL_STYLES = {
 
 export function drawWall(ctx, wall) {
   const style = WALL_STYLES[wall.style] || WALL_STYLES.stone;
+  const trace = () => wall.path ? tracePathGeometry(ctx, wall.path) : tracePolygon(ctx, wall.verts);
   ctx.save();
-  tracePolygon(ctx, wall.verts);
+  trace();
   ctx.fillStyle = cssLinearGradient(ctx, wall.x, wall.y, wall.w, wall.h, style.angle, style.stops);
-  ctx.fill();
-  ctx.clip();
+  ctx.fill("evenodd");
+  ctx.clip("evenodd");
   ctx.lineJoin = "round";
-  // Inner rim light and border both follow every edge of the polygon,
-  // including a concave inner corner, so no edge looks "cut out".
-  tracePolygon(ctx, wall.verts);
+  // Inner rim light and border follow every contour, including compound paths.
+  trace();
   ctx.strokeStyle = "rgba(233,245,218,0.10)";
   ctx.lineWidth = 10;
   ctx.stroke();
-  tracePolygon(ctx, wall.verts);
+  trace();
   ctx.strokeStyle = style.border;
-  ctx.lineWidth = 4; // clipped to the polygon: 2px visible inside the edge
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.restore();
 }
 
 export function drawGate(ctx, gate) {
+  const trace = () => gate.path ? tracePathGeometry(ctx, gate.path) : tracePolygon(ctx, gate.verts);
   ctx.save();
-  tracePolygon(ctx, gate.verts);
-  ctx.clip();
+  trace();
+  ctx.clip("evenodd");
   ctx.fillStyle = "#8c8165";
   ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
   for (let x = gate.x + 3; x < gate.x + gate.w; x += 20) {
@@ -437,12 +438,12 @@ export function drawGate(ctx, gate) {
   // Inner glow from stacked translucent strokes (clipped to the gate). No
   // shadowBlur: a blurred stroke inside a clip wiped earlier drawing in Chromium.
   for (const [width, alpha] of [[24, 0.05], [16, 0.07], [10, 0.1], [6, 0.14]]) {
-    tracePolygon(ctx, gate.verts);
+    trace();
     ctx.strokeStyle = `rgba(236,212,146,${alpha})`;
     ctx.lineWidth = width;
     ctx.stroke();
   }
-  tracePolygon(ctx, gate.verts);
+  trace();
   ctx.strokeStyle = "#d2c7a0";
   ctx.lineWidth = 6; // 3px visible inside the clip
   ctx.stroke();

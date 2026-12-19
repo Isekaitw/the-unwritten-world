@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 
 const rendererSource = fs.readFileSync("js/scene-render.js", "utf8").replace(/\bexport\s+/g, "");
-const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons };")();
+const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons, buildWall, drawWall };")();
 const scene = JSON.parse(fs.readFileSync("data/scenes/test-coast-ruins.json", "utf8"));
 const regions = scene.chunks.flatMap((chunk) => chunk.terrainRegions);
 const obstacles = scene.chunks.flatMap((chunk) => chunk.obstacles);
@@ -48,6 +48,36 @@ const waterPolygon = renderer.pathGeometryToCollisionPolygons(waterPath)[0].poin
 assert.ok(inside({ x: 1200, y: 900 }, waterPolygon), "known water point is inside");
 assert.ok(!inside({ x: 1100, y: 700 }, waterPolygon), "known land point is outside water");
 assert.ok(!inside({ x: 900, y: 900 }, waterPolygon), "outside point is outside water");
+
+
+const compoundPath = renderer.createPathGeometry([
+  { type: "moveTo", x: 0, y: 0 },
+  { type: "lineTo", x: 100, y: 0 },
+  { type: "lineTo", x: 100, y: 100 },
+  { type: "lineTo", x: 0, y: 100 },
+  { type: "closePath" },
+  { type: "moveTo", x: 30, y: 30 },
+  { type: "lineTo", x: 70, y: 30 },
+  { type: "lineTo", x: 70, y: 70 },
+  { type: "lineTo", x: 30, y: 70 },
+  { type: "closePath" }
+]);
+const compoundWall = renderer.buildWall({ id: "test-compound-wall", path: compoundPath });
+assert.equal(compoundWall.collisionPolygons.length, 2, "compound wall retains both contour rings");
+function insideRings(point, rings) {
+  return rings.reduce((result, ring) => result !== inside(point, ring.points), false);
+}
+assert.ok(insideRings({ x: 10, y: 10 }, compoundWall.collisionPolygons), "compound wall outer area is solid");
+assert.ok(!insideRings({ x: 50, y: 50 }, compoundWall.collisionPolygons), "compound wall inner hole remains open");
+const fillRules = [], clipRules = [];
+const fakeContext = {
+  save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+  stroke() {}, fill(rule) { fillRules.push(rule); }, clip(rule) { clipRules.push(rule); },
+  createLinearGradient() { return { addColorStop() {} }; }
+};
+renderer.drawWall(fakeContext, compoundWall);
+assert.ok(fillRules.includes("evenodd"), "compound wall drawing uses even-odd fill");
+assert.ok(clipRules.includes("evenodd"), "compound wall drawing clips with even-odd fill");
 
 const cave = obstacles.find((wall) => wall.id === "test-natural-cave-rim");
 assert.ok(cave, "C-shaped cave rim exists");
