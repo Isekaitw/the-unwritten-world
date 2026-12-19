@@ -466,11 +466,11 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
     await holdUntil(page, "ArrowUp", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 550;
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 520;
     }, 3000);
     await holdUntil(page, "ArrowRight", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 880;
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 890;
     }, 2000);
 
     // Enter the C-shaped cave through its open mouth and test inner-arc sliding.
@@ -628,6 +628,15 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       "performance snapshot records the vision ray count");
     assert.ok(perfDiagnostics.snapshot?.counters?.lastObstacleCount > 0,
       "performance snapshot records active occluders");
+    assert.ok(perfDiagnostics.snapshot?.counters?.lastRayPolygonChecks > 0,
+      "performance snapshot records exact polygon ray checks");
+    assert.ok(perfDiagnostics.snapshot?.counters?.lastShadowPolygonCount > 0,
+      "performance snapshot records projected shadow polygons");
+    assert.equal(
+      perfDiagnostics.snapshot?.counters?.lastShadowPolygonCount,
+      perfDiagnostics.snapshot?.counters?.lastVertexCount,
+      "every active occluder vertex contributes one projected shadow polygon"
+    );
     assert.ok(perfDiagnostics.snapshot?.visionPhases?.raycast?.averageMs > 0,
       "performance snapshot preserves the latest completed raycast sample");
     assert.ok(perfDiagnostics.snapshot?.timings?.drawVision?.averageMs > 0,

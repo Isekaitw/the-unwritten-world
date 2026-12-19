@@ -113,10 +113,12 @@ const gatePolygons = renderer.pathGeometryToCollisionPolygons(
   renderer.createPathGeometry(gate.path.commands)
 );
 assert.equal(gatePolygons.length, 1, "gate collision contour remains closed and singular");
-const gateDrawCalls = [];
+const gateClipRules = [];
+let gateFillRectCount = 0;
 const fakeGateContext = {
   save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
-  stroke() {}, fill() {}, clip() {}, fillRect() {},
+  stroke() {}, fill() {}, clip(rule) { gateClipRules.push(rule); },
+  fillRect() { gateFillRectCount += 1; },
   createLinearGradient() { return { addColorStop() {} }; }
 };
 renderer.drawGate(fakeGateContext, {
@@ -124,6 +126,8 @@ renderer.drawGate(fakeGateContext, {
   gate: true
 });
 assert.ok(gate.gate, "gate drawing path is represented by an explicitly gated obstacle");
+assert.ok(gateClipRules.includes("evenodd"), "gate rendering clips its fill to the gate contour");
+assert.ok(gateFillRectCount > 0, "gate rendering paints its slatted surface");
 
 const cave = obstacles.find((wall) => wall.id === "test-natural-cave-rim");
 assert.ok(cave, "C-shaped cave rim exists");
