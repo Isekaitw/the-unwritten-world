@@ -491,6 +491,22 @@ function obstacleCollisionPolygons(obstacle) {
 function obstacleRings(obstacle) {
   return obstacleCollisionPolygons(obstacle).map((ring) => ring.points);
 }
+// Vision geometry is immutable for the lifetime of a loaded scene. Keep its
+// ring and flattened vertex arrays across player movement; gate visibility is
+// filtered separately, so toggling a gate never invalidates wall geometry.
+const visionGeometryCache = new WeakMap();
+function getVisionGeometry(obstacle) {
+  const cached = visionGeometryCache.get(obstacle);
+  if (cached) {
+    if (PERF_ENABLED) perfCounters.visionGeometryCacheHits += 1;
+    return cached;
+  }
+  const rings = obstacleRings(obstacle);
+  const geometry = { rings, vertices: rings.flat(), bounds: obstacle };
+  visionGeometryCache.set(obstacle, geometry);
+  if (PERF_ENABLED) perfCounters.visionGeometryBuilds += 1;
+  return geometry;
+}
 function pointInPolygon(p,poly) {
   let inside=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}
@@ -983,10 +999,10 @@ function drawVision() {
   const restricted = brightness < 1 || fog > 0;
   const radius = VISION.baseRadius * (0.48 + brightness * 0.52) * (1 - fog * 0.68);
   const opaque = obstacles.filter((o) => !(o.gate && state.gateOpen));
-  const visionGeometry = opaque.map((obstacle) => {
-    const rings = obstacleRings(obstacle);
-    return { obstacle, rings, vertices: rings.flat(), bounds: obstacle };
-  });
+  const visionGeometry = opaque.map((obstacle) => ({
+    obstacle,
+    ...getVisionGeometry(obstacle)
+  }));
   if (PERF_ENABLED) {
     perfCounters.lastObstacleCount = visionGeometry.length;
     perfCounters.lastVertexCount = visionGeometry.reduce((sum, geometry) => sum + geometry.vertices.length, 0);
@@ -1459,7 +1475,8 @@ const PERF_ENABLED = new URLSearchParams(window.location.search).get("perf") ===
 const perfDurations = Object.create(null);
 const perfFrameSamples = [];
 const perfCounters = {
-  visionCacheHits: 0, lastRayCount: 0, lastObstacleCount: 0, lastVertexCount: 0,
+  visionCacheHits: 0, visionGeometryBuilds: 0, visionGeometryCacheHits: 0,
+  lastRayCount: 0, lastObstacleCount: 0, lastVertexCount: 0,
   lastRayAabbChecks: 0, lastRayPolygonChecks: 0, lastShadowPolygonCount: 0
 };
 const perfVisionPhases = Object.create(null);
@@ -1556,6 +1573,8 @@ function perfRender(timestamp) {
   }
   const heap = performance.memory && performance.memory.usedJSHeapSize;
   lines.push("Vision cache hits: " + perfCounters.visionCacheHits);
+  lines.push("Vision geometry builds / cache hits: " +
+    perfCounters.visionGeometryBuilds + " / " + perfCounters.visionGeometryCacheHits);
   lines.push("Vision rays / DPR: " + perfCounters.lastRayCount + " / " + (window.devicePixelRatio || 1));
   lines.push("Occluders / vertices: " + perfCounters.lastObstacleCount + " / " + perfCounters.lastVertexCount);
   lines.push("Ray AABB / polygon checks: " + perfCounters.lastRayAabbChecks + " / " + perfCounters.lastRayPolygonChecks);

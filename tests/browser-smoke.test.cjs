@@ -819,6 +819,13 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       "performance snapshot records the vision ray count");
     assert.ok(perfDiagnostics.snapshot?.counters?.lastObstacleCount > 0,
       "performance snapshot records active occluders");
+    assert.equal(
+      perfDiagnostics.snapshot?.counters?.visionGeometryBuilds,
+      perfDiagnostics.snapshot?.counters?.lastObstacleCount,
+      "static vision geometry is built once per loaded occluder"
+    );
+    assert.ok(perfDiagnostics.snapshot?.counters?.visionGeometryCacheHits > 0,
+      "player movement reuses cached vision rings and vertices instead of rebuilding them");
     assert.ok(perfDiagnostics.snapshot?.counters?.lastRayPolygonChecks > 0,
       "performance snapshot records exact polygon ray checks");
     assert.ok(perfDiagnostics.snapshot?.counters?.lastShadowPolygonCount > 0,
