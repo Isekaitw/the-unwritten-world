@@ -232,7 +232,7 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
 
     await holdUntil(cameraPage, "ArrowRight", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1550;
+      return Number(value.split("·")[0]?.replace("X", "").trim()) >= 1585;
     }, 6000);
     const eastEdge = await cameraPage.locator("#coordinates").textContent();
     const eastX = Number(eastEdge.split("·")[0].replace("X", "").trim());
@@ -245,7 +245,7 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
 
     await holdUntil(cameraPage, "ArrowDown", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 940;
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) >= 958;
     }, 2000);
     const southEdge = await cameraPage.locator("#coordinates").textContent();
     const southY = Number(southEdge.split("·")[1].replace("Y", "").trim());
