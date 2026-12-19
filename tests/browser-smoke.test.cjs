@@ -413,6 +413,44 @@ async function waitForCoordinateChange(page, before) {
     assert.ok(landOxygen > underwaterValue,
       `oxygen should recover on land: underwater=${underwaterValue}, land=${landOxygen}, state=${JSON.stringify(oxygenExitDiagnostics)}`);
 
+    assert.equal(await page.evaluate(() => Boolean(window.__gamePerf)), false,
+      "performance instrumentation remains disabled during normal play");
+
+    // Opt-in diagnostics must expose phase-level vision/shadow timings without
+    // changing the normal gameplay path or producing browser errors.
+    const perfPage = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+    const perfPageErrors = [];
+    perfPage.on("pageerror", (error) => perfPageErrors.push(error.message));
+    perfPage.on("console", (message) => {
+      if (message.type() === "error") perfPageErrors.push(message.text());
+    });
+    await perfPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}?perf=1`, { waitUntil: "networkidle" });
+    await perfPage.waitForFunction(() => {
+      const button = document.querySelector("#start-button");
+      return button && !button.disabled && Boolean(window.__gamePerf?.enabled);
+    }, null, { timeout: 10000 });
+    await perfPage.locator("#start-button").click();
+    await perfPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await perfPage.keyboard.down("ArrowRight");
+    await perfPage.waitForTimeout(450);
+    await perfPage.keyboard.up("ArrowRight");
+    await perfPage.waitForTimeout(700);
+    const perfDiagnostics = await perfPage.evaluate(() => ({
+      monitor: document.querySelector("#game-performance-monitor")?.textContent || "",
+      snapshot: window.__gamePerf?.snapshot()
+    }));
+    assert.ok(perfDiagnostics.monitor.includes("Vision phases (avg / max ms)"),
+      "opt-in monitor displays phase-level vision timings");
+    for (const phase of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
+      assert.ok(perfDiagnostics.monitor.includes(phase), `performance monitor includes ${phase} timing`);
+    }
+    assert.ok(perfDiagnostics.snapshot?.counters?.lastRayCount > 0,
+      "performance snapshot records the vision ray count");
+    assert.ok(perfDiagnostics.snapshot?.counters?.lastObstacleCount > 0,
+      "performance snapshot records active occluders");
+    assert.deepEqual(perfPageErrors, [], "opt-in performance diagnostics run without browser errors");
+    await perfPage.close();
+
     assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
     console.log("Browser smoke regression: PASS");
     console.log(JSON.stringify({
