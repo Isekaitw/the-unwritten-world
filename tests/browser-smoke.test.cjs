@@ -626,8 +626,19 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
     });
     assert.equal(openGateAlpha, 0, "open gate is removed from the static scene layer");
-    await page.keyboard.press("f");
-    await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    await page.waitForTimeout(100);
+    await page.keyboard.press("f", { delay: 100 });
+    try {
+      await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden,
+        null, { timeout: 2500 });
+    } catch (error) {
+      const dialogueState = await page.evaluate(() => ({
+        hidden: document.querySelector("#dialogue-panel").hidden,
+        title: document.querySelector("#dialogue-title").textContent,
+        coordinates: document.querySelector("#coordinates").textContent
+      }));
+      throw new Error(`F did not close the reopened gate dialogue: ${JSON.stringify(dialogueState)}; ${error.message}`);
+    }
     await holdUntil(page, "ArrowUp", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) < 520;
