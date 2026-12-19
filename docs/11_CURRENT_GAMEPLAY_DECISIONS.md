@@ -1,3 +1,12 @@
+## M0 曲線洞穴內弧滑動修正與集中回歸結果（2026-12-19）
+- 修正曲線碰撞後，接觸法線方向可能錯誤阻止切線投影的情況；切線候選仍須通過精確碰撞檢查，不放寬穿牆判定。
+- 瀏覽器測試保留內弧向下移動至少 10 世界單位的門檻，並改用共用按鍵等待器與失敗座標診斷。
+- 程式提交：`58378ae4596c9a71332c61cf8900a0d527124e13`；測試修正提交：`a807835321cf9e90cb42219a31a7d4636a0ba585`、`3e314b15f5df09bad58322a14315dbe00196129e`。
+- 最終 Chromium 桌面回歸：**PASS**，包含 T4 scene schema／asset manifest、T3 地形幾何、完整 browser smoke regression，瀏覽器錯誤數 0：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50489611005。
+- GitHub Pages 部署：**PASS**（同一 commit）：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50489609985。
+- 中途一次 CI 失敗是測試 predicate 的佔位參數未替換，並非遊戲碰撞結果；已修正測試參數傳遞後重新執行並通過。
+- headless CI 通過不等於 T490s 實機驗收；曲線內外弧手感、視野／陰影、多解析度及長時間遊玩仍待桌面實測。
+
 ## M0 一次性秘密互動回歸補強（2026-12-19）
 - 新增 Chromium 路徑測試：由洞穴西側開口進入，調查一次性秘密，驗證秘密旗標／物品存檔，並確認第二次互動不重複取得。
 - 此測試驗證原型既有秘密互動，不新增正式劇情或收藏系統規格。
