@@ -968,6 +968,7 @@ function drawVision() {
   const cacheKey = [state.x, state.y, state.gateOpen, pixelWidth, pixelHeight, VISION.baseRadius, VISION.brightness, VISION.fog].join("|");
   if (cacheKey === lastVisionCacheKey) { if (PERF_ENABLED) perfCounters.visionCacheHits += 1; return; }
 
+  let phaseStartedAt = PERF_ENABLED ? performance.now() : 0;
   const ctx = visionContext;
   const scaleX = pixelWidth / width;
   const scaleY = pixelHeight / height;
@@ -985,6 +986,12 @@ function drawVision() {
   const visionGeometry = opaque.map((obstacle) => ({
     obstacle, rings: obstacleRings(obstacle), vertices: obstacleVertices(obstacle), bounds: obstacle
   }));
+  if (PERF_ENABLED) {
+    perfCounters.lastObstacleCount = visionGeometry.length;
+    perfCounters.lastVertexCount = visionGeometry.reduce((sum, geometry) => sum + geometry.vertices.length, 0);
+    perfMeasureVisionPhase("geometry", phaseStartedAt);
+    phaseStartedAt = performance.now();
+  }
   const view = { x: 0, y: 0, w: width, h: height };
 
   ctx.fillStyle = "#000";
@@ -1015,6 +1022,8 @@ function drawVision() {
   if (PERF_ENABLED) perfCounters.lastRayCount = uniqueAngles.length;
 
   const points = [];
+  let rayAabbChecks = 0;
+  let rayPolygonChecks = 0;
   for (const angle of uniqueAngles) {
     const dirX = Math.cos(angle);
     const dirY = Math.sin(angle);
@@ -1023,6 +1032,7 @@ function drawVision() {
     for (const geometry of visionGeometry) {
       // AABB rejection is conservative; polygon intersection remains authoritative.
       const bounds = geometry.bounds;
+      if (PERF_ENABLED) rayAabbChecks += 1;
       const originInsideBounds = sourceX >= bounds.x && sourceX <= bounds.x + bounds.w &&
         sourceY >= bounds.y && sourceY <= bounds.y + bounds.h;
       const boundsHit = rayRectDistance(sourceX, sourceY, dirX, dirY, bounds);
@@ -1030,6 +1040,7 @@ function drawVision() {
       // edge can occur before the AABB exit; always keep the exact test.
       if (originInsideBounds || boundsHit < distance) {
         for (const ring of geometry.rings) {
+          if (PERF_ENABLED) rayPolygonChecks += 1;
           const hit = rayPolygonDistance(sourceX, sourceY, dirX, dirY, ring);
           if (hit < distance) distance = hit;
         }
@@ -1055,6 +1066,12 @@ function drawVision() {
       hitY = nearestCorner.y;
     }
     points.push({ x: hitX, y: hitY });
+  }
+  if (PERF_ENABLED) {
+    perfCounters.lastRayAabbChecks = rayAabbChecks;
+    perfCounters.lastRayPolygonChecks = rayPolygonChecks;
+    perfMeasureVisionPhase("raycast", phaseStartedAt);
+    phaseStartedAt = performance.now();
   }
 
   if (points.length >= 3) {
@@ -1085,6 +1102,10 @@ function drawVision() {
     ctx.globalCompositeOperation = "destination-out";
     ctx.drawImage(featherCanvas, 0, 0, mw, mh, 0, 0, width, height);
   }
+  if (PERF_ENABLED) {
+    perfMeasureVisionPhase("mask-feather", phaseStartedAt);
+    phaseStartedAt = performance.now();
+  }
 
   const FAR = 4000;
   // Projection coordinates are calculated once per obstacle for this frame.
@@ -1109,6 +1130,11 @@ function drawVision() {
         geometry.shadowPolygons.push(polygon);
       }
     }
+  }
+  if (PERF_ENABLED) {
+    perfCounters.lastShadowPolygonCount = visionGeometry.reduce((sum, geometry) => sum + geometry.shadowPolygons.length, 0);
+    perfMeasureVisionPhase("shadow-projection", phaseStartedAt);
+    phaseStartedAt = performance.now();
   }
 
   const padX = 1 / scaleX;
@@ -1164,6 +1190,7 @@ function drawVision() {
     ctx.restore();
   }
 
+  if (PERF_ENABLED) perfMeasureVisionPhase("shadow-composite", phaseStartedAt);
   // The player is a sibling of #world and remains above this world-space overlay.
   ctx.globalCompositeOperation = "source-over";
   lastVisionCacheKey = cacheKey;
@@ -1428,7 +1455,19 @@ function interact() {
 const PERF_ENABLED = new URLSearchParams(window.location.search).get("perf") === "1";
 const perfDurations = Object.create(null);
 const perfFrameSamples = [];
-const perfCounters = { visionCacheHits: 0, lastRayCount: 0 };
+const perfCounters = {
+  visionCacheHits: 0, lastRayCount: 0, lastObstacleCount: 0, lastVertexCount: 0,
+  lastRayAabbChecks: 0, lastRayPolygonChecks: 0, lastShadowPolygonCount: 0
+};
+const perfVisionPhases = Object.create(null);
+function perfMeasureVisionPhase(name, startedAt) {
+  if (!PERF_ENABLED) return;
+  const elapsed = performance.now() - startedAt;
+  const metric = perfVisionPhases[name] || (perfVisionPhases[name] = { total: 0, max: 0, calls: 0 });
+  metric.total += elapsed;
+  metric.max = Math.max(metric.max, elapsed);
+  metric.calls += 1;
+}
 let perfPreviousFrame = 0;
 let perfLastPaint = 0;
 let perfPanel = null;
@@ -1485,6 +1524,19 @@ function perfRender(timestamp) {
   const heap = performance.memory && performance.memory.usedJSHeapSize;
   lines.push("Vision cache hits: " + perfCounters.visionCacheHits);
   lines.push("Vision rays / DPR: " + perfCounters.lastRayCount + " / " + (window.devicePixelRatio || 1));
+  lines.push("Occluders / vertices: " + perfCounters.lastObstacleCount + " / " + perfCounters.lastVertexCount);
+  lines.push("Ray AABB / polygon checks: " + perfCounters.lastRayAabbChecks + " / " + perfCounters.lastRayPolygonChecks);
+  lines.push("Shadow polygons: " + perfCounters.lastShadowPolygonCount);
+  lines.push("Vision phases (avg / max ms):");
+  for (const name of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
+    const metric = perfVisionPhases[name];
+    lines.push("  " + name + ": " + (metric ? (metric.total / metric.calls).toFixed(3) + " / " + metric.max.toFixed(3) : "--"));
+    if (metric) {
+      metric.total = 0;
+      metric.max = 0;
+      metric.calls = 0;
+    }
+  }
   lines.push("JS heap: " + (heap ? (heap / 1048576).toFixed(1) + " MB" : "not exposed"));
   perfCounters.visionCacheHits = 0;
   perfPanel.textContent = lines.join("\n");
@@ -1512,6 +1564,7 @@ if (PERF_ENABLED) {
     snapshot: () => ({
       frameIntervalsMs: [...perfFrameSamples],
       counters: { ...perfCounters },
+      visionPhases: Object.fromEntries(Object.entries(perfVisionPhases).map(([key, value]) => [key, { ...value }])),
       timings: Object.fromEntries(Object.entries(perfDurations).map(([key, value]) => [key, { ...value }]))
     })
   };
