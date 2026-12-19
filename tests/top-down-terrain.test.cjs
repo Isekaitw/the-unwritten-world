@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 
 const rendererSource = fs.readFileSync("js/scene-render.js", "utf8").replace(/\bexport\s+/g, "");
-const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons, buildWall, drawWall, drawTerrainRegion };")();
+const renderer = new Function(rendererSource + "\nreturn { createPathGeometry, flattenPathGeometry, pathGeometryToCollisionPolygons, buildWall, drawWall, drawGate, drawTerrainRegion };")();
 const scene = JSON.parse(fs.readFileSync("data/scenes/test-coast-ruins.json", "utf8"));
 const regions = scene.chunks.flatMap((chunk) => chunk.terrainRegions);
 const obstacles = scene.chunks.flatMap((chunk) => chunk.obstacles);
@@ -113,6 +113,17 @@ const gatePolygons = renderer.pathGeometryToCollisionPolygons(
   renderer.createPathGeometry(gate.path.commands)
 );
 assert.equal(gatePolygons.length, 1, "gate collision contour remains closed and singular");
+const gateDrawCalls = [];
+const fakeGateContext = {
+  save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+  stroke() {}, fill() {}, clip() {}, fillRect() {},
+  createLinearGradient() { return { addColorStop() {} }; }
+};
+renderer.drawGate(fakeGateContext, {
+  ...renderer.buildWall({ id: gate.id, path: renderer.createPathGeometry(gate.path.commands) }),
+  gate: true
+});
+assert.ok(gate.gate, "gate drawing path is represented by an explicitly gated obstacle");
 
 const cave = obstacles.find((wall) => wall.id === "test-natural-cave-rim");
 assert.ok(cave, "C-shaped cave rim exists");

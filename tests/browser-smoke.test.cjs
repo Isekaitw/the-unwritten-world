@@ -93,6 +93,19 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     await lWallPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
     await lWallPage.locator("#start-button").click();
     await lWallPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await lWallPage.waitForFunction(() => document.querySelector("#scene-canvas").width > 0);
+
+    const sampleSceneAlpha = (page, x, y) => page.evaluate(({ worldX, worldY }) => {
+      const canvas = document.querySelector("#scene-canvas");
+      const ctx = canvas.getContext("2d");
+      const px = Math.min(canvas.width - 1, Math.floor(worldX * canvas.width / 1600));
+      const py = Math.min(canvas.height - 1, Math.floor(worldY * canvas.height / 1000));
+      return ctx.getImageData(px, py, 1, 1).data[3];
+    }, { worldX: x, worldY: y });
+    assert.ok(await sampleSceneAlpha(lWallPage, 900, 380) > 0,
+      "L-wall upper arm is present in the rendered scene canvas");
+    assert.equal(await sampleSceneAlpha(lWallPage, 930, 500), 0,
+      "L-wall concave notch remains visually open in the rendered scene canvas");
 
     const readCoordinate = (axis) => lWallPage.evaluate((key) => {
       const values = document.querySelector("#coordinates").textContent.match(/X (\\d+) · Y (\\d+)/);
@@ -398,6 +411,67 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       localStorage.getItem("unwritten-world-exploration-save-v2")
     ));
     assert.equal(crossedSave.gateCrossed, true, "crossing the open gate advances and saves the quest");
+
+    // Return to the switch, close the gate, and verify both collision and the
+    // cached static scene layer update. Then reopen it to continue the cave test.
+    await holdUntil(page, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 735;
+    }, 3000);
+    await holdUntil(page, "ArrowLeft", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) < 850;
+    }, 2000);
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const closedGateSave = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(closedGateSave.gateOpen, false, "measurement switch closes the gate and persists its state");
+    const closedGateAlpha = await page.evaluate(() => {
+      const canvas = document.querySelector("#scene-canvas");
+      const px = Math.floor(830 * canvas.width / 1600);
+      const py = Math.floor(620 * canvas.height / 1000);
+      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
+    });
+    assert.ok(closedGateAlpha > 0, "closed gate is redrawn into the static scene layer");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(1300);
+    await page.keyboard.up("ArrowUp");
+    const closedGateStop = await page.locator("#coordinates").textContent();
+    const closedGateY = Number(closedGateStop.split("·")[1].replace("Y", "").trim());
+    assert.ok(closedGateY > 600 && closedGateY < 650,
+      `closed gate blocks movement through its collision contour (y=${closedGateY})`);
+
+    await holdUntil(page, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 735;
+    }, 3000);
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const reopenedGateSave = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(reopenedGateSave.gateOpen, true, "measurement switch reopens the gate");
+    const openGateAlpha = await page.evaluate(() => {
+      const canvas = document.querySelector("#scene-canvas");
+      const px = Math.floor(830 * canvas.width / 1600);
+      const py = Math.floor(620 * canvas.height / 1000);
+      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
+    });
+    assert.equal(openGateAlpha, 0, "open gate is removed from the static scene layer");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    await holdUntil(page, "ArrowUp", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 550;
+    }, 3000);
+    await holdUntil(page, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 880;
+    }, 2000);
 
     // Enter the C-shaped cave through its open mouth and test inner-arc sliding.
     await page.keyboard.down("ArrowDown");
