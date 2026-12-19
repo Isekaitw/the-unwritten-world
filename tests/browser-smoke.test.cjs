@@ -108,8 +108,8 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       "L-wall concave notch remains visually open in the rendered scene canvas");
 
     const readCoordinate = (axis) => lWallPage.evaluate((key) => {
-      const values = document.querySelector("#coordinates").textContent.match(/X (\\d+) · Y (\\d+)/);
-      return values ? Number(values[key === "x" ? 1 : 2]) : NaN;
+      const parts = document.querySelector("#coordinates").textContent.split("·");
+      return Number(parts[key === "x" ? 0 : 1]?.replace(/[XY]/g, "").trim());
     }, axis);
     await holdUntil(lWallPage, "ArrowDown", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
