@@ -154,6 +154,73 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     assert.deepEqual(lWallErrors, [], "L-shaped wall regression runs without browser errors");
     await lWallPage.close();
 
+    // Camera tracking and world-boundary regression in a separate clean session.
+    const cameraPage = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+    const cameraErrors = [];
+    cameraPage.on("pageerror", (error) => cameraErrors.push(error.message));
+    cameraPage.on("console", (message) => {
+      if (message.type() === "error") cameraErrors.push(message.text());
+    });
+    await cameraPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await cameraPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await cameraPage.locator("#start-button").click();
+    await cameraPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await holdUntil(cameraPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 840;
+    });
+    await holdUntil(cameraPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 800;
+    });
+    const cameraFollow = await cameraPage.evaluate(() => {
+      const sceneRect = document.querySelector("#scene").getBoundingClientRect();
+      const playerRect = document.querySelector("#player").getBoundingClientRect();
+      return {
+        offsetX: playerRect.left + playerRect.width / 2 - sceneRect.left,
+        viewportCenterX: sceneRect.width / 2
+      };
+    });
+    assert.ok(Math.abs(cameraFollow.offsetX - cameraFollow.viewportCenterX) < 60,
+      `camera keeps the player near the viewport center during world traversal: ${JSON.stringify(cameraFollow)}`);
+
+    await holdUntil(cameraPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1550;
+    }, 6000);
+    const eastEdge = await cameraPage.locator("#coordinates").textContent();
+    const eastX = Number(eastEdge.split("·")[0].replace("X", "").trim());
+    assert.ok(eastX > 1540 && eastX <= 1585, `player reaches but does not exceed the east world boundary (x=${eastX})`);
+    await cameraPage.keyboard.down("ArrowRight");
+    await cameraPage.waitForTimeout(600);
+    await cameraPage.keyboard.up("ArrowRight");
+    const eastEdgeStable = await cameraPage.locator("#coordinates").textContent();
+    assert.equal(eastEdgeStable, eastEdge, "east world boundary prevents further movement");
+
+    await holdUntil(cameraPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 940;
+    }, 2000);
+    const southEdge = await cameraPage.locator("#coordinates").textContent();
+    const southY = Number(southEdge.split("·")[1].replace("Y", "").trim());
+    assert.ok(southY > 940 && southY <= 958, `player reaches but does not exceed the south world boundary (y=${southY})`);
+    await cameraPage.keyboard.down("ArrowDown");
+    await cameraPage.waitForTimeout(600);
+    await cameraPage.keyboard.up("ArrowDown");
+    assert.equal(await cameraPage.locator("#coordinates").textContent(), southEdge,
+      "south world boundary prevents further movement");
+    const edgeVisibility = await cameraPage.evaluate(() => {
+      const sceneRect = document.querySelector("#scene").getBoundingClientRect();
+      const playerRect = document.querySelector("#player").getBoundingClientRect();
+      return playerRect.right <= sceneRect.right + 2 && playerRect.bottom <= sceneRect.bottom + 2;
+    });
+    assert.ok(edgeVisibility, "camera keeps the player visible at the east and south world edges");
+    assert.deepEqual(cameraErrors, [], "camera and world-boundary regression runs without browser errors");
+    await cameraPage.close();
+
     // Resize across desktop viewports without changing world coordinates.
     const initialWorldPosition = await page.locator("#coordinates").textContent();
     for (const size of [{ width: 1920, height: 1080 }, { width: 800, height: 600 }, { width: 1280, height: 720 }]) {
