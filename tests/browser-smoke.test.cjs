@@ -251,6 +251,73 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     assert.deepEqual(secretErrors, [], "secret discovery regression runs without browser errors");
     await secretPage.close();
 
+    // Isolated gate lifecycle regression: open, close, verify collision, then stop.
+    const gatePage = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+    const gateErrors = [];
+    gatePage.on("pageerror", (error) => gateErrors.push(error.message));
+    gatePage.on("console", (message) => {
+      if (message.type() === "error") gateErrors.push(message.text());
+    });
+    await gatePage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await gatePage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await gatePage.locator("#start-button").click();
+    await gatePage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await holdUntil(gatePage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 840;
+    }, 5000);
+    await holdUntil(gatePage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 830;
+    }, 5000);
+    await holdUntil(gatePage, "ArrowUp", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 770;
+    }, 1000);
+    await gatePage.keyboard.press("f");
+    await gatePage.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const openGateSave = await gatePage.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(openGateSave.gateOpen, true, "isolated switch interaction opens the gate");
+    const openGateAlpha = await gatePage.evaluate(() => {
+      const canvas = document.querySelector("#scene-canvas");
+      const px = Math.floor(830 * canvas.width / 1600);
+      const py = Math.floor(620 * canvas.height / 1000);
+      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
+    });
+    assert.equal(openGateAlpha, 0, "open gate is removed from the static scene layer");
+    await gatePage.keyboard.press("f");
+    await gatePage.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+
+    await gatePage.keyboard.press("f");
+    await gatePage.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const closedGateSave = await gatePage.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(closedGateSave.gateOpen, false, "second switch interaction closes and persists the gate");
+    const closedGateAlpha = await gatePage.evaluate(() => {
+      const canvas = document.querySelector("#scene-canvas");
+      const px = Math.floor(830 * canvas.width / 1600);
+      const py = Math.floor(620 * canvas.height / 1000);
+      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
+    });
+    assert.ok(closedGateAlpha > 0, "closed gate is redrawn into the static scene layer");
+    await gatePage.keyboard.press("f");
+    await gatePage.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    await gatePage.keyboard.down("ArrowUp");
+    await gatePage.waitForTimeout(1300);
+    await gatePage.keyboard.up("ArrowUp");
+    const closedGateStop = await gatePage.locator("#coordinates").textContent();
+    const closedGateY = Number(closedGateStop.split("·")[1].replace("Y", "").trim());
+    assert.ok(closedGateY > 600 && closedGateY < 650,
+      `closed gate blocks movement through its collision contour (y=${closedGateY})`);
+    assert.deepEqual(gateErrors, [], "gate lifecycle regression runs without browser errors");
+    await gatePage.close();
+
     // Camera tracking and world-boundary regression in a separate clean session.
     const cameraPage = await browser.newPage({
       viewport: { width: 1280, height: 900 },
@@ -576,78 +643,7 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     ));
     assert.equal(crossedSave.gateCrossed, true, "crossing the open gate advances and saves the quest");
 
-    // Return to the switch, close the gate, and verify both collision and the
-    // cached static scene layer update. Then reopen it to continue the cave test.
-    await holdUntil(page, "ArrowDown", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 735;
-    }, 3000);
-    await holdUntil(page, "ArrowLeft", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) < 850;
-    }, 2000);
-    await page.keyboard.press("f");
-    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
-    const closedGateSave = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("unwritten-world-exploration-save-v2")
-    ));
-    assert.equal(closedGateSave.gateOpen, false, "measurement switch closes the gate and persists its state");
-    const closedGateAlpha = await page.evaluate(() => {
-      const canvas = document.querySelector("#scene-canvas");
-      const px = Math.floor(830 * canvas.width / 1600);
-      const py = Math.floor(620 * canvas.height / 1000);
-      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
-    });
-    assert.ok(closedGateAlpha > 0, "closed gate is redrawn into the static scene layer");
-    await page.keyboard.press("f");
-    await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
-    await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(1300);
-    await page.keyboard.up("ArrowUp");
-    const closedGateStop = await page.locator("#coordinates").textContent();
-    const closedGateY = Number(closedGateStop.split("·")[1].replace("Y", "").trim());
-    assert.ok(closedGateY > 600 && closedGateY < 650,
-      `closed gate blocks movement through its collision contour (y=${closedGateY})`);
-
-    await holdUntil(page, "ArrowDown", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 735;
-    }, 3000);
-    await page.keyboard.press("f");
-    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
-    const reopenedGateSave = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("unwritten-world-exploration-save-v2")
-    ));
-    assert.equal(reopenedGateSave.gateOpen, true, "measurement switch reopens the gate");
-    const openGateAlpha = await page.evaluate(() => {
-      const canvas = document.querySelector("#scene-canvas");
-      const px = Math.floor(830 * canvas.width / 1600);
-      const py = Math.floor(620 * canvas.height / 1000);
-      return canvas.getContext("2d").getImageData(px, py, 1, 1).data[3];
-    });
-    assert.equal(openGateAlpha, 0, "open gate is removed from the static scene layer");
-    await page.waitForTimeout(100);
-    await page.keyboard.press("f", { delay: 100 });
-    try {
-      await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden,
-        null, { timeout: 2500 });
-    } catch (error) {
-      const dialogueState = await page.evaluate(() => ({
-        hidden: document.querySelector("#dialogue-panel").hidden,
-        title: document.querySelector("#dialogue-title").textContent,
-        coordinates: document.querySelector("#coordinates").textContent
-      }));
-      throw new Error(`F did not close the reopened gate dialogue: ${JSON.stringify(dialogueState)}; ${error.message}`);
-    }
-    await holdUntil(page, "ArrowUp", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 520;
-    }, 3000);
-    await holdUntil(page, "ArrowRight", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 890;
-    }, 2000);
-
+    // Keep the main cave traversal independent of the separate closed-gate test.
     // Enter the C-shaped cave through its open mouth and test inner-arc sliding.
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(600);
