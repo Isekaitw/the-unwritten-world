@@ -432,6 +432,11 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       assert.equal(resizeMetrics.coordinates, initialWorldPosition, "resizing preserves world coordinates");
       assert.ok(resizeMetrics.playerVisible, "player remains visible after viewport resize");
       assert.ok(resizeMetrics.sceneWidth > 0 && resizeMetrics.visionWidth > 0, "render canvases retain valid backing sizes");
+      const [playerX, playerY] = initialWorldPosition.split("·").map((part) =>
+        Number(part.replace(/[XY]/g, "").trim()));
+      const playerLightAlpha = await sampleVisionAlpha(page, playerX, playerY + 36);
+      assert.ok(playerLightAlpha < 40,
+        `player light remains transparent after viewport resize at ${size.width}x${size.height} (alpha=${playerLightAlpha})`);
     }
 
     // Verify canvas backing stores at a high-DPI device scale factor.
@@ -461,6 +466,9 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
     assert.equal(highDprMetrics.dpr, 2, "high-DPI browser context uses DPR 2");
     assert.equal(highDprMetrics.sceneWidth, 3200, "scene canvas scales correctly at DPR 2");
     assert.equal(highDprMetrics.visionWidth, 3200, "vision canvas scales correctly at DPR 2");
+    const highDprLightAlpha = await sampleVisionAlpha(highDprPage, 180, 216);
+    assert.ok(highDprLightAlpha < 40,
+      `player light remains transparent with DPR 2 (alpha=${highDprLightAlpha})`);
     await highDprContext.close();
 
     const initial = await page.locator("#coordinates").textContent();

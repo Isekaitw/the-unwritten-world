@@ -1,3 +1,7 @@
+## 2026-12-19 視野 resize／DPR 像素回歸
+- browser smoke 在多個桌面 viewport resize 後及 DPR 2 環境，新增玩家光源中心的 vision-canvas alpha 驗證；不再只檢查 backing store 尺寸。
+- 這是 headless Chromium 像素檢查，不代表 Windows 顯示縮放、外接螢幕或實際 GPU 合成已驗收。
+
 ## 2026-12-19 L 形牆視野遮擋自動回歸
 - browser smoke 新增兩個實際視角的 vision-canvas alpha 取樣：從 L 形牆南側確認水平臂後方被遮蔽且牆端外側可見；進入凹角通道後確認垂直臂仍遮蔽、凹角開口保持可見。
 - 測試透過角色移動到指定視角，不直接修改玩家狀態；只驗證視野遮擋，不代表完成實機陰影品質／效能驗收。
