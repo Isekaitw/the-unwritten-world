@@ -703,6 +703,29 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
     const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
     assert.ok(caveSlideY > caveStopY + 10 && caveSlideX < 1425,
       `character slides along cave inner arc: before=${caveStop}, after=${caveSlide}`);
+
+    // Sustain movement along the inner arc, then reverse direction along the
+    // same boundary. This catches short one-step passes that still stick later.
+    await holdUntil(page, "ArrowDown", (previousY) => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+      return Number.isFinite(currentY) && currentY > previousY + 55;
+    }, 3000, caveSlideY);
+    const caveLongSlide = await page.locator("#coordinates").textContent();
+    const caveLongX = Number(caveLongSlide.split("·")[0].replace("X", "").trim());
+    const caveLongY = Number(caveLongSlide.split("·")[1].replace("Y", "").trim());
+    assert.ok(caveLongY > caveSlideY + 55 && caveLongX < 1425,
+      `character sustains movement along the curved inner wall: ${caveSlide} -> ${caveLongSlide}`);
+    await holdUntil(page, "ArrowUp", (previousY) => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+      return Number.isFinite(currentY) && currentY < previousY - 35;
+    }, 3000, caveLongY);
+    const caveReverse = await page.locator("#coordinates").textContent();
+    const caveReverseX = Number(caveReverse.split("·")[0].replace("X", "").trim());
+    const caveReverseY = Number(caveReverse.split("·")[1].replace("Y", "").trim());
+    assert.ok(caveReverseY < caveLongY - 35 && caveReverseX < 1425,
+      `character reverses direction without sticking to the curved inner wall: ${caveLongSlide} -> ${caveReverse}`);
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(250);
     await page.keyboard.up("ArrowUp");
