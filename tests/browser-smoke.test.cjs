@@ -113,6 +113,11 @@ async function waitForCoordinateChange(page, before) {
     await highDprPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
     await highDprPage.locator("#start-button").click();
     await highDprPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await highDprPage.waitForFunction(() => {
+      const sceneCanvas = document.querySelector("#scene-canvas");
+      const visionCanvas = document.querySelector("#vision-canvas");
+      return sceneCanvas.width === 3200 && visionCanvas.width === 3200;
+    }, null, { timeout: 3000 });
     const highDprMetrics = await highDprPage.evaluate(() => ({
       dpr: devicePixelRatio,
       sceneWidth: document.querySelector("#scene-canvas").width,
