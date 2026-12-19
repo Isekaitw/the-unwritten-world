@@ -102,6 +102,13 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       const py = Math.min(canvas.height - 1, Math.floor(worldY * canvas.height / 1000));
       return ctx.getImageData(px, py, 1, 1).data[3];
     }, { worldX: x, worldY: y });
+    const sampleVisionAlpha = (page, x, y) => page.evaluate(({ worldX, worldY }) => {
+      const canvas = document.querySelector("#vision-canvas");
+      const ctx = canvas.getContext("2d");
+      const px = Math.min(canvas.width - 1, Math.floor(worldX * canvas.width / 1600));
+      const py = Math.min(canvas.height - 1, Math.floor(worldY * canvas.height / 1000));
+      return ctx.getImageData(px, py, 1, 1).data[3];
+    }, { worldX: x, worldY: y });
     assert.ok(await sampleSceneAlpha(lWallPage, 900, 380) > 0,
       "L-wall upper arm is present in the rendered scene canvas");
     assert.equal(await sampleSceneAlpha(lWallPage, 930, 500), 0,
@@ -121,6 +128,12 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[0]?.replace("X", "").trim()) > 970;
     }, 5000);
+    const southViewBlocked = await sampleVisionAlpha(lWallPage, 900, 250);
+    const southViewOpen = await sampleVisionAlpha(lWallPage, 1100, 250);
+    assert.ok(southViewBlocked > 200,
+      `L-wall horizontal arm occludes the far side from the south (alpha=${southViewBlocked})`);
+    assert.ok(southViewOpen < 40,
+      `vision remains open around the horizontal arm endpoint (alpha=${southViewOpen})`);
     await holdUntil(lWallPage, "ArrowUp", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) < 450;
@@ -150,6 +163,12 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) > 500;
     }, 1500);
+    const notchViewBlocked = await sampleVisionAlpha(lWallPage, 780, 500);
+    const notchViewOpen = await sampleVisionAlpha(lWallPage, 950, 500);
+    assert.ok(notchViewBlocked > 200,
+      `L-wall vertical arm occludes vision across the concave corner (alpha=${notchViewBlocked})`);
+    assert.ok(notchViewOpen < 40,
+      `L-wall concave notch preserves direct visibility (alpha=${notchViewOpen})`);
     const lWallSlide = await lWallPage.locator("#coordinates").textContent();
     assert.ok(Number(lWallSlide.split("·")[1].replace("Y", "").trim()) > 500,
       `player can travel down the open notch beside the L-wall: ${lWallSlide}`);
