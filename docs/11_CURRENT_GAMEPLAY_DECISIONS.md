@@ -1,15 +1,15 @@
 ## 最新盤點補遺（2026-12-19；以此段覆蓋較早快照）
 
-- 最新 main：548b51e9c4de0fc428e1a092a588d95ce6a5c325；遊戲程式基準：010def4f172140ca24d3957e2a6b3937efb24148。
+- 最新遊戲程式基準：`72b436400a20ee667040294937ad4a38e9ea076d`；之後的提交僅同步專案文件，未改動遊戲程式。
 - 現行方向為桌面優先的俯視 2D。正式入口是 index.html 載入的 js/mvp.js；js/main.js 是未載入的舊入口，僅保留歷史參考。
 - PathGeometry、曲線碰撞、曲線碰撞法線與重疊狀態下的安全脫離步進已有第一版實作；C 形洞穴內弧滑動及西側洞口離開已納入 Chromium 瀏覽器回歸。
 - 商人購買採單次交易存檔；存檔點寫入失敗不再假裝啟動；載入不完整舊存檔時，缺少的角色數值會回到預設值；死亡／復活會清除殘留面板狀態。
 - 複合地形與水域改用 even-odd 填充／裁切，讓地形視覺洞口與碰撞資料一致。
-- 新增 GitHub Actions 自動化回歸：場景資料、地形幾何、Chromium 桌面流程。測試涵蓋開始載入、鍵盤移動、任務／背包、存檔點失敗與成功、死亡復活、存檔重載、商人交易、閘門、洞穴曲線與洞口、水域氧氣消耗／恢復。
-- 最新瀏覽器回歸：通過（https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603488）；最新 Pages build/deploy：成功（https://github.com/Isekaitw/the-unwritten-world/actions/runs/50452603413）。
+- GitHub Actions 自動化回歸涵蓋場景資料、地形幾何、Chromium 桌面流程，包括開始載入、鍵盤移動、任務／背包、存檔點失敗與成功、死亡復活、存檔重載、商人交易、閘門、洞穴曲線與洞口、水域氧氣消耗／恢復。
+- 最近一次已通過的瀏覽器回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453245254；Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453243908。
+- 文件同步後的新回歸與 Pages 部署正在執行：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461016732；https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461015760。
 - 仍未宣稱完成：真實使用者瀏覽器的人工視覺驗收、T490s 實機效能測量、長時間遊玩與所有解析度下的視野／陰影檢查。這些仍是技術 MVP 的剩餘驗收項目。
 - 手機／平板仍是次要驗收目標；保留既有可重用觸控支援，不把手機測試當成本階段主要阻塞。
-
 ---
 ## 最新盤點補遺（2026-12-19）
 - 最新 main commit：`d4f64ed18a00a9f8ea9fce7941c1d2d446d5df92`。
