@@ -89,13 +89,13 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForTimeout(2500);
     await page.keyboard.up("ArrowRight");
     const wallStop = await page.locator("#coordinates").textContent();
-    const wallX = Number(wallStop.match(/X (\\d+)/)?.[1]);
+    const wallX = Number(wallStop.split("·")[0].replace("X", "").trim());
     assert.ok(wallX > 550 && wallX < 610, `vertical wall blocks movement at its boundary (x=${wallX})`);
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(400);
     await page.keyboard.up("ArrowDown");
     const wallSlide = await page.locator("#coordinates").textContent();
-    const slideY = Number(wallSlide.match(/Y (\\d+)/)?.[1]);
+    const slideY = Number(wallSlide.split("·")[1].replace("Y", "").trim());
     assert.ok(slideY > 475, "movement can slide along the wall without sticking");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(2500);
