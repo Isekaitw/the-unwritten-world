@@ -81,6 +81,29 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.press("e");
     await page.waitForFunction(() => document.querySelector("#inventory-panel").hidden);
 
+    // Verify that a solid wall blocks movement while its tangent remains traversable.
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(1500);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(2500);
+    await page.keyboard.up("ArrowRight");
+    const wallStop = await page.locator("#coordinates").textContent();
+    const wallX = Number(wallStop.match(/X (\\d+)/)?.[1]);
+    assert.ok(wallX > 550 && wallX < 610, `vertical wall blocks movement at its boundary (x=${wallX})`);
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("ArrowDown");
+    const wallSlide = await page.locator("#coordinates").textContent();
+    const slideY = Number(wallSlide.match(/Y (\\d+)/)?.[1]);
+    assert.ok(slideY > 475, "movement can slide along the wall without sticking");
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(2500);
+    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(1400);
+    await page.keyboard.up("ArrowUp");
+
     // Return to the known start point, then activate the checkpoint.
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(450);
