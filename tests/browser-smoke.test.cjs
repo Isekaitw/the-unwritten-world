@@ -259,7 +259,7 @@ async function waitForCoordinateChange(page, before) {
     const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
     const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
     assert.ok(caveSlideY > 490 && caveSlideX < 1425,
-      "character slides along the cave's curved inner boundary without entering the wall");
+      `character slides along cave inner arc: before=${caveStop}, after=${caveSlide}`);
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowLeft");
