@@ -279,7 +279,12 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.up("ArrowUp");
     await page.waitForTimeout(1000);
     const landOxygen = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
-    assert.ok(landOxygen > underwaterValue, "oxygen recovers after leaving water");
+    const oxygenExitDiagnostics = await page.evaluate(() => ({
+      coordinates: document.querySelector("#coordinates").textContent,
+      status: document.querySelector("#status-message").textContent
+    }));
+    assert.ok(landOxygen > underwaterValue,
+      `oxygen should recover on land: underwater=${underwaterValue}, land=${landOxygen}, state=${JSON.stringify(oxygenExitDiagnostics)}`);
 
     assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
     console.log("Browser smoke regression: PASS");
