@@ -694,6 +694,23 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     assert.ok(landOxygen > underwaterValue,
       `oxygen should recover on land: underwater=${underwaterValue}, land=${landOxygen}, state=${JSON.stringify(oxygenExitDiagnostics)}`);
 
+    // Re-enter the water with critically low oxygen and verify oxygen depletion
+    // triggers the same death/respawn flow as other lethal test conditions.
+    await page.keyboard.down("ArrowDown");
+    await page.waitForFunction(() =>
+      document.querySelector("#status-message")?.textContent.includes("已進入測試水域"),
+      null, { timeout: 4000 });
+    await page.keyboard.up("ArrowDown");
+    await page.evaluate(() => window.setPlayerStat("oxygen", 1));
+    await page.waitForFunction(() => !document.querySelector("#death-panel").hidden,
+      null, { timeout: 2500 });
+    assert.ok(await page.locator("#death-panel").isVisible(),
+      "oxygen depletion underwater triggers the death overlay");
+    await page.locator("#respawn-button").click();
+    await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
+    assert.equal(await page.locator("#stat-oxygen-value").textContent(), "100.0 / 100",
+      "respawning after oxygen depletion restores oxygen");
+
     assert.equal(await page.evaluate(() => Boolean(window.__gamePerf)), false,
       "performance instrumentation remains disabled during normal play");
 
