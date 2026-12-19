@@ -7,6 +7,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
+const pagesBasePath = "/the-unwritten-world/";
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -18,7 +19,11 @@ const mime = {
 function createServer() {
   return http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
-    const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const relative = pathname === pagesBasePath || pathname === pagesBasePath.slice(0, -1) || pathname === "/"
+      ? "index.html"
+      : pathname.startsWith(pagesBasePath)
+        ? pathname.slice(pagesBasePath.length)
+        : pathname.replace(/^\\/+/, "");
     const file = path.resolve(root, relative);
     if (file !== root && !file.startsWith(root + path.sep)) {
       response.writeHead(403).end("Forbidden");
@@ -55,7 +60,7 @@ async function waitForCoordinateChange(page, before) {
   });
 
   try {
-    await page.goto(`http://127.0.0.1:${address.port}/`, { waitUntil: "networkidle" });
+    await page.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => {
       const button = document.querySelector("#start-button");
       return button && !button.disabled;
