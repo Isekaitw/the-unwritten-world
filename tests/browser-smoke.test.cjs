@@ -197,6 +197,60 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     assert.deepEqual(markerErrors, [], "marker interaction regression runs without browser errors");
     await markerPage.close();
 
+    // Traverse the cave mouth and verify the one-time secret is persisted once.
+    const secretPage = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+    const secretErrors = [];
+    secretPage.on("pageerror", (error) => secretErrors.push(error.message));
+    secretPage.on("console", (message) => {
+      if (message.type() === "error") secretErrors.push(message.text());
+    });
+    await secretPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await secretPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await secretPage.locator("#start-button").click();
+    await secretPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await holdUntil(secretPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 840;
+    }, 5000);
+    await holdUntil(secretPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1100;
+    }, 6000);
+    await holdUntil(secretPage, "ArrowUp", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 500;
+    }, 3000);
+    await holdUntil(secretPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1310;
+    }, 2000);
+    await secretPage.keyboard.press("f");
+    await secretPage.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    assert.equal(await secretPage.locator("#dialogue-title").textContent(), "發現一次性秘密",
+      "the cave's hidden echo can be discovered through the F interaction");
+    const secretSave = await secretPage.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(secretSave.secretFound, true, "one-time secret discovery persists");
+    assert.ok(secretSave.inventory.includes("echo_fragment"),
+      "secret discovery grants its corresponding inventory item");
+    await secretPage.keyboard.press("f");
+    await secretPage.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    await secretPage.keyboard.press("f");
+    await secretPage.waitForTimeout(120);
+    assert.ok(await secretPage.locator("#dialogue-panel").evaluate((panel) => panel.hidden),
+      "the same secret cannot be discovered a second time");
+    const repeatedSecretSave = await secretPage.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(repeatedSecretSave.inventory.filter((id) => id === "echo_fragment").length, 1,
+      "one-time secret item is not duplicated");
+    assert.deepEqual(secretErrors, [], "secret discovery regression runs without browser errors");
+    await secretPage.close();
+
     // Camera tracking and world-boundary regression in a separate clean session.
     const cameraPage = await browser.newPage({
       viewport: { width: 1280, height: 900 },
