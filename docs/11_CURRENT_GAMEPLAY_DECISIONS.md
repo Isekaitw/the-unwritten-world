@@ -1,14 +1,14 @@
 ## 最新盤點補遺（2026-12-19；以此段覆蓋較早快照）
 
-- 最新遊戲程式基準：`72b436400a20ee667040294937ad4a38e9ea076d`；之後的提交僅同步專案文件，未改動遊戲程式。
-- 現行方向為桌面優先的俯視 2D。正式入口是 index.html 載入的 js/mvp.js；js/main.js 是未載入的舊入口，僅保留歷史參考。
+- 最新主分支文件提交：`a47ee207358e6091bf5930cc2ae75cc9722dab0c`；最新程式與回歸測試提交：`6494c8408a2026f382a33efa9d3f3dd82957474b`。
+- 現行方向為桌面優先的俯視 2D。正式入口是 `index.html` 載入的 `js/mvp.js`；`js/main.js` 是未載入的舊入口，僅保留歷史參考。
 - PathGeometry、曲線碰撞、曲線碰撞法線與重疊狀態下的安全脫離步進已有第一版實作；C 形洞穴內弧滑動及西側洞口離開已納入 Chromium 瀏覽器回歸。
 - 商人購買採單次交易存檔；存檔點寫入失敗不再假裝啟動；載入不完整舊存檔時，缺少的角色數值會回到預設值；死亡／復活會清除殘留面板狀態。
 - 複合地形與水域改用 even-odd 填充／裁切，讓地形視覺洞口與碰撞資料一致。
-- GitHub Actions 自動化回歸涵蓋場景資料、地形幾何、Chromium 桌面流程，包括開始載入、鍵盤移動、任務／背包、存檔點失敗與成功、死亡復活、存檔重載、商人交易、閘門、洞穴曲線與洞口、水域氧氣消耗／恢復。
-- 最近一次已通過的瀏覽器回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453245254；Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453243908。
-- 文件同步後的新回歸與 Pages 部署正在執行：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461016732；https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461015760。
-- 仍未宣稱完成：真實使用者瀏覽器的人工視覺驗收、T490s 實機效能測量、長時間遊玩與所有解析度下的視野／陰影檢查。這些仍是技術 MVP 的剩餘驗收項目。
+- 效能診斷已擴充為可選的視野階段量測：geometry、raycast、mask-feather、shadow-projection、shadow-composite，並記錄遮擋物／頂點、射線 AABB／多邊形檢查及陰影多邊形數。僅在網址加 `?perf=1` 時啟用，不改變一般遊玩渲染設定。
+- Chromium 回歸已於程式／測試提交 `6494c84` 通過，包含一般模式不載入效能監測、`?perf=1` 顯示階段數據及無瀏覽器錯誤：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50465824871。
+- 最近一次已通過的前一版完整回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461098540；Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461097535。
+- 仍未宣稱完成：真實使用者瀏覽器的人工視覺驗收、T490s 實機效能測量、長時間遊玩與所有解析度下的視野／陰影檢查。CI 的 headless Chromium 數據不代表 T490s 效能。
 - 手機／平板仍是次要驗收目標；保留既有可重用觸控支援，不把手機測試當成本階段主要阻塞。
 ---
 ## 最新盤點補遺（2026-12-19）
