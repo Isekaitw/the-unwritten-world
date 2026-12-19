@@ -345,7 +345,11 @@ async function waitForCoordinateChange(page, before) {
     const caveStopY = Number(caveStop.split("·")[1].replace("Y", "").trim());
     assert.ok(caveX > 1350 && caveX < 1425, `curved cave wall blocks entry into solid rock (x=${caveX})`);
     await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(250);
+    await page.waitForFunction((previousY) => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
+      return Number.isFinite(currentY) && currentY > previousY + 10;
+    }, caveStopY, { timeout: 1500 });
     await page.keyboard.up("ArrowDown");
     const caveSlide = await page.locator("#coordinates").textContent();
     const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
