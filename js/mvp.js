@@ -935,6 +935,62 @@ function canMoveOutOfCurvedCollision(currentX, currentY, nextX, nextY) {
   return foundCurveOverlap;
 }
 
+function tryCurvedTangentStep(currentX, currentY, moveX, moveY, bounds) {
+  const nextX = Math.max(bounds.minX, Math.min(bounds.maxX, currentX + moveX));
+  const nextY = Math.max(bounds.minY, Math.min(bounds.maxY, currentY + moveY));
+  const nextHit = playerHitRect(nextX, nextY);
+  const blockingCurves = collisionCandidates(nextHit).filter((obstacle) =>
+    !(obstacle.gate && state.gateOpen) &&
+    obstacle.path &&
+    obstacleIntersectsRect(obstacle, nextHit)
+  );
+  if (!blockingCurves.length) return null;
+
+  const normal = collisionNormal(nextX, nextY, moveX, moveY, currentX, currentY);
+  if (!normal) return null;
+  let nx = normal.x;
+  let ny = normal.y;
+
+  // Confirm that the normal points toward free space. This matters at closed
+  // PathGeometry seams, where the same local curve can bound either side of
+  // the walkable region.
+  const probe = 0.25;
+  const positiveProbe = !collides(
+    Math.max(bounds.minX, Math.min(bounds.maxX, currentX + nx * probe)),
+    Math.max(bounds.minY, Math.min(bounds.maxY, currentY + ny * probe))
+  );
+  const negativeProbe = !collides(
+    Math.max(bounds.minX, Math.min(bounds.maxX, currentX - nx * probe)),
+    Math.max(bounds.minY, Math.min(bounds.maxY, currentY - ny * probe))
+  );
+  if (!positiveProbe && negativeProbe) { nx = -nx; ny = -ny; }
+
+  const intoWall = moveX * nx + moveY * ny;
+  const tangentX = moveX - intoWall * nx;
+  const tangentY = moveY - intoWall * ny;
+  const tangentLength = Math.hypot(tangentX, tangentY);
+  if (tangentLength < 1e-7) return null;
+
+  // A straight tangent chord can cut into a curved boundary. Search shorter
+  // tangent steps and the smallest outward correction that remains collision
+  // free instead of retrying the same projected vector three times.
+  const scales = [1, 0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125];
+  const clearances = [0, 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2];
+  for (const scale of scales) {
+    for (const clearance of clearances) {
+      const candidateX = Math.max(bounds.minX, Math.min(
+        bounds.maxX, currentX + tangentX * scale + nx * clearance
+      ));
+      const candidateY = Math.max(bounds.minY, Math.min(
+        bounds.maxY, currentY + tangentY * scale + ny * clearance
+      ));
+      if (Math.hypot(candidateX - currentX, candidateY - currentY) < 1e-7) continue;
+      if (!collides(candidateX, candidateY)) return { x: candidateX, y: candidateY };
+    }
+  }
+  return null;
+}
+
 function movePlayer(dx, dy) {
   // Keep the original speed and substep size. Resolve a blocked step along the
   // actual contact tangent so curved walls do not behave like solid rectangles.
@@ -966,6 +1022,15 @@ function movePlayer(dx, dy) {
           canMoveOutOfCurvedCollision(state.x, state.y, nextX, nextY)) {
         state.x = nextX;
         state.y = nextY;
+        moved = true;
+        break;
+      }
+      const curvedStep = tryCurvedTangentStep(state.x, state.y, moveX, moveY, {
+        minX, maxX, minY, maxY
+      });
+      if (curvedStep) {
+        state.x = curvedStep.x;
+        state.y = curvedStep.y;
         moved = true;
         break;
       }
