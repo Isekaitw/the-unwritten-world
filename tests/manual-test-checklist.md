@@ -171,7 +171,7 @@ Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/5045
 - [ ] 網址加 ?perf=1 後顯示效能浮層，持續更新平均 FPS、平均／P95 frame time。
 - [ ] 持續移動時 movePlayer、collides、updateScene、drawVision 耗時會反映在浮層；靜止時不應持續增加場景更新／視野繪製呼叫。
 - [ ] 開啟背包、任務、市集，進出水域、切換機關、貼牆與接近五種互動物件時，確認量測不造成操作或畫面異常。
-- [ ] Console 執行 window.__gamePerf.snapshot() 可取得樣本；瀏覽器未公開 heap 時顯示 not exposed，不視為錯誤。
+- [ ] Console 執行 window.__gamePerf.snapshot() 可取得最近幀間隔、frameStats（sampleCount／averageMs／p95Ms／maxMs）、函式耗時及最近一次完成的視野階段樣本；瀏覽器未公開 heap 時顯示 not exposed，不視為錯誤。
 - [ ] 效能浮層應分別顯示 vision geometry、raycast、mask-feather、shadow-projection、shadow-composite 的平均／最大耗時，以及遮擋物／頂點、AABB／多邊形檢查與陰影多邊形數量。
 - [ ] 在持續移動時記錄各階段耗時；靜止時確認視野快取命中，且不持續增加昂貴繪製呼叫。
 - [ ] 使用相同瀏覽器、視窗尺寸、DPR、電源模式及操作腳本記錄靜止、移動、貼牆、互動物件附近及 UI 開啟狀態的前後數據。
