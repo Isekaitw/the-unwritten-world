@@ -108,6 +108,19 @@ async function waitForCoordinateChange(page, before) {
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(500);
     await page.keyboard.up("ArrowDown");
+    await page.evaluate(() => {
+      window.__originalStorageSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new Error("simulated storage quota failure"); };
+    });
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    assert.ok(await page.evaluate(() => localStorage.getItem("unwritten-world-exploration-checkpoint-v1") === null),
+      "failed checkpoint writes do not create a checkpoint");
+    assert.ok(await page.locator("#checkpoint").evaluate((node) => !node.classList.contains("is-active")),
+      "failed checkpoint writes do not falsely activate the checkpoint");
+    await page.evaluate(() => { Storage.prototype.setItem = window.__originalStorageSetItem; delete window.__originalStorageSetItem; });
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
     await page.keyboard.press("f");
     await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
     const checkpoint = await page.evaluate(() => JSON.parse(
@@ -116,6 +129,13 @@ async function waitForCoordinateChange(page, before) {
     assert.ok(checkpoint && checkpoint.checkpointActive, "checkpoint interaction persists a checkpoint snapshot");
 
     await page.keyboard.press("f");
+    await page.evaluate(() => {
+      const key = "unwritten-world-exploration-checkpoint-v1";
+      const savedCheckpoint = JSON.parse(localStorage.getItem(key));
+      savedCheckpoint.stats = { health: 100 };
+      localStorage.setItem(key, JSON.stringify(savedCheckpoint));
+      window.setPlayerStat("oxygen", 25);
+    });
     await page.keyboard.press("e");
     await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
     await page.evaluate(() => window.setPlayerStat("health", 0));
@@ -124,6 +144,12 @@ async function waitForCoordinateChange(page, before) {
       "death closes full-screen inventory so the game-over controls remain accessible");
     await page.locator("#respawn-button").click();
     await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
+    assert.equal(await page.locator("#stat-oxygen-value").textContent(), "100.0 / 100",
+      "missing stats in an older checkpoint default safely instead of retaining stale oxygen");
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => document.querySelector("#inventory-panel").hidden);
     await page.waitForFunction((checkpointY) => {
       const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
       return match && Math.abs(Number(match[1]) - checkpointY) <= 2;

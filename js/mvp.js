@@ -1245,6 +1245,13 @@ function handlePlayerDeath() {
   inventoryPanel.hidden = true;
   marketPanel.hidden = true;
   dialoguePanel.hidden = true;
+  dialogueAction = null;
+  questPanel.removeAttribute("aria-modal");
+  questPanel.removeAttribute("role");
+  inventoryPanel.removeAttribute("aria-modal");
+  inventoryPanel.removeAttribute("role");
+  marketPanel.removeAttribute("aria-modal");
+  marketPanel.removeAttribute("role");
   questToggle.setAttribute("aria-expanded", "false");
   inventoryToggle.setAttribute("aria-expanded", "false");
   playerStats.health = 0;
@@ -1363,11 +1370,17 @@ function interact() {
     openMerchantDialogue();
     setStatus("商人正在等候你的選擇。");
   } else if (target.id === "test_checkpoint") {
-    state.checkpointActive = true;
-    saveCheckpoint();
-    checkpointEl.classList.add("is-active");
-    openDialogue("存檔點已啟動", "此處已設為最新復活位置。死亡後會從這個存檔點恢復。");
-    setStatus("存檔點已啟動；死亡後將從此處復活。");
+    const previousCheckpointActive = state.checkpointActive;
+    if (saveCheckpoint()) {
+      state.checkpointActive = true;
+      checkpointEl.classList.add("is-active");
+      openDialogue("存檔點已啟動", "此處已設為最新復活位置。死亡後會從這個存檔點恢復。");
+      setStatus("存檔點已啟動；死亡後將從此處復活。");
+    } else {
+      state.checkpointActive = previousCheckpointActive;
+      checkpointEl.classList.toggle("is-active", previousCheckpointActive);
+      openDialogue("存檔點無法啟動", "瀏覽器未能寫入本機存檔；目前復活位置不會變更。");
+    }
   }
   updateScene();
   saveProgress();
@@ -1641,7 +1654,6 @@ function createSaveSnapshot() {
     gateOpen: state.gateOpen, secretFound: state.secretFound,
     markerInspected: state.markerInspected, gateCrossed: state.gateCrossed,
     checkpointActive: state.checkpointActive,
-    questOpen: state.questOpen, inventoryOpen: state.inventoryOpen,
     inventoryCapacity, inventory: [...state.inventory], inventoryQuantities: { ...inventoryQuantities },
     walletBalance,
     stats: { ...playerStats }, dead: state.dead
@@ -1677,6 +1689,7 @@ function applySnapshot(data) {
     Number.isInteger(data.inventoryCapacity) ? data.inventoryCapacity : 20,
     state.inventory.length));
   walletBalance = Number.isSafeInteger(data.walletBalance) && data.walletBalance >= 0 ? data.walletBalance : 100;
+  for (const key of Object.keys(playerStats)) playerStats[key] = 100;
   if (data.stats && typeof data.stats === "object") {
     for (const key of Object.keys(playerStats)) {
       const value = Number(data.stats[key]);
@@ -1727,6 +1740,14 @@ function respawnAtCheckpoint() {
   questPanel.hidden = true;
   inventoryPanel.hidden = true;
   marketPanel.hidden = true;
+  dialoguePanel.hidden = true;
+  dialogueAction = null;
+  questPanel.removeAttribute("aria-modal");
+  questPanel.removeAttribute("role");
+  inventoryPanel.removeAttribute("aria-modal");
+  inventoryPanel.removeAttribute("role");
+  marketPanel.removeAttribute("aria-modal");
+  marketPanel.removeAttribute("role");
   questToggle.setAttribute("aria-expanded", "false");
   inventoryToggle.setAttribute("aria-expanded", "false");
   state.keys.clear();
