@@ -1491,10 +1491,31 @@ function perfWrapFunction(name, original) {
 
 function perfRecordFrame(timestamp) {
   if (perfPreviousFrame) {
-    perfFrameSamples.push(timestamp - perfPreviousFrame);
-    if (perfFrameSamples.length > 180) perfFrameSamples.shift();
+    const interval = timestamp - perfPreviousFrame;
+    if (Number.isFinite(interval) && interval > 0) {
+      perfFrameSamples.push(interval);
+      if (perfFrameSamples.length > 180) perfFrameSamples.shift();
+    }
   }
   perfPreviousFrame = timestamp;
+}
+
+function perfGetFrameStats() {
+  const sortedFrames = [...perfFrameSamples].sort((a, b) => a - b);
+  const sampleCount = sortedFrames.length;
+  const averageMs = sampleCount
+    ? sortedFrames.reduce((sum, value) => sum + value, 0) / sampleCount
+    : 0;
+  // Nearest-rank percentile: rank = ceil(p * n), converted to a zero-based index.
+  const p95Ms = sampleCount
+    ? sortedFrames[Math.max(0, Math.ceil(sampleCount * 0.95) - 1)]
+    : 0;
+  return {
+    sampleCount,
+    averageMs,
+    p95Ms,
+    maxMs: sampleCount ? sortedFrames[sampleCount - 1] : 0
+  };
 }
 
 function perfRender(timestamp) {
@@ -1505,17 +1526,14 @@ function perfRender(timestamp) {
   }
   if (timestamp - perfLastPaint < 500) return;
   perfLastPaint = timestamp;
-  const sortedFrames = [...perfFrameSamples].sort((a, b) => a - b);
-  const averageFrame = perfFrameSamples.length
-    ? perfFrameSamples.reduce((sum, value) => sum + value, 0) / perfFrameSamples.length
-    : 0;
-  const p95Frame = sortedFrames.length
-    ? sortedFrames[Math.min(sortedFrames.length - 1, Math.floor(sortedFrames.length * 0.95))]
-    : 0;
+  const frameStats = perfGetFrameStats();
+  const averageFrame = frameStats.averageMs;
+  const p95Frame = frameStats.p95Ms;
   const lines = [
     "PERFORMANCE MONITOR",
     "FPS(avg): " + (averageFrame ? (1000 / averageFrame).toFixed(1) : "--"),
-    "Frame avg / P95: " + averageFrame.toFixed(2) + " / " + p95Frame.toFixed(2) + " ms"
+    "Frame avg / P95: " + averageFrame.toFixed(2) + " / " + p95Frame.toFixed(2) + " ms",
+    "Frame samples: " + frameStats.sampleCount
   ];
   for (const name of ["updateScene", "drawVision", "movePlayer", "collides", "saveProgress"]) {
     const metric = perfDurations[name];
@@ -1580,6 +1598,7 @@ if (PERF_ENABLED) {
     enabled: true,
     snapshot: () => ({
       frameIntervalsMs: [...perfFrameSamples],
+      frameStats: perfGetFrameStats(),
       counters: { ...perfCounters },
       visionPhases: Object.fromEntries(Object.entries(perfLastVisionPhases).map(([key, value]) => [key, { ...value }])),
       timings: Object.fromEntries(Object.entries(perfLastTimings).map(([key, value]) => [key, { ...value }]))

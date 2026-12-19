@@ -455,6 +455,17 @@ async function waitForCoordinateChange(page, before) {
       "phase timings are sampled during active movement, not an idle window");
     assert.ok(!perfDiagnostics.monitor.includes("FPS(avg): --"),
       "frame interval sampling warms up before the first performance report");
+    assert.match(perfDiagnostics.monitor, /Frame samples: [1-9]\\d*/,
+      "performance monitor reports the number of frame samples behind its averages");
+    const frameStats = perfDiagnostics.snapshot?.frameStats;
+    assert.ok(frameStats?.sampleCount >= 10,
+      `frame statistics include a useful warm-up sample (count=${frameStats?.sampleCount})`);
+    assert.ok(Number.isFinite(frameStats.averageMs) && frameStats.averageMs > 0,
+      "frame average is a finite positive duration");
+    assert.ok(Number.isFinite(frameStats.p95Ms) && frameStats.p95Ms >= frameStats.averageMs * 0.5,
+      "P95 frame duration is finite and based on the nearest-rank percentile");
+    assert.ok(frameStats.maxMs >= frameStats.p95Ms,
+      "maximum frame duration is not below the P95 duration");
     await perfPage.keyboard.up("ArrowRight");
     for (const phase of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
       assert.ok(perfDiagnostics.monitor.includes(phase), `performance monitor includes ${phase} timing`);
