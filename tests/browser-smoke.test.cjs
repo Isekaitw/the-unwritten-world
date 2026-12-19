@@ -244,7 +244,7 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForTimeout(1250);
     await page.keyboard.up("ArrowRight");
     await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(650);
+    await page.waitForTimeout(520);
     await page.keyboard.up("ArrowUp");
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(1600);
@@ -258,8 +258,11 @@ async function waitForCoordinateChange(page, before) {
     const caveSlide = await page.locator("#coordinates").textContent();
     const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
     const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
-    assert.ok(caveSlideY > 490 && caveSlideX < 1425,
+    assert.ok(caveSlideY > 510 && caveSlideX < 1425,
       `character slides along cave inner arc: before=${caveStop}, after=${caveSlide}`);
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(250);
+    await page.keyboard.up("ArrowUp");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(1600);
     await page.keyboard.up("ArrowLeft");
@@ -275,7 +278,7 @@ async function waitForCoordinateChange(page, before) {
     const underwaterValue = Number.parseFloat(underwaterOxygen);
     assert.ok(underwaterValue < 50, "oxygen decreases while underwater");
     await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1000);
     await page.keyboard.up("ArrowUp");
     await page.waitForTimeout(1000);
     const landOxygen = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
