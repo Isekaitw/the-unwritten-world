@@ -277,7 +277,12 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForTimeout(1200);
     const underwaterOxygen = await page.locator("#stat-oxygen-value").textContent();
     const underwaterValue = Number.parseFloat(underwaterOxygen);
-    assert.ok(underwaterValue < 50, "oxygen decreases while underwater");
+    const waterEntryDiagnostics = await page.evaluate(() => ({
+      coordinates: document.querySelector("#coordinates").textContent,
+      status: document.querySelector("#status-message").textContent
+    }));
+    assert.ok(underwaterValue < 50,
+      `oxygen should drain underwater: value=${underwaterValue}, state=${JSON.stringify(waterEntryDiagnostics)}`);
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(1000);
     await page.keyboard.up("ArrowUp");
