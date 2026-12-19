@@ -102,6 +102,7 @@
 ## 現階段診斷工具
 - 在網站網址加上 ?perf=1 可啟用本機效能浮層；不帶參數時不建立浮層、不收集效能樣本、不新增網路請求。
 - 浮層顯示最近幀間隔推算的平均 FPS、平均／P95 frame time、updateScene、drawVision、movePlayer、collides、saveProgress 的呼叫耗時摘要、視野快取命中、視線射線數、DPR，以及瀏覽器有公開時的 JS heap。
+- 視野繪製另拆分 geometry、raycast、mask-feather、shadow-projection、shadow-composite 五階段平均／最大耗時；同步記錄遮擋物／頂點數、射線 AABB／多邊形檢查數及陰影多邊形數。這些細分數據只在 `?perf=1` 模式量測。
 - 可在瀏覽器 Console 讀取 window.__gamePerf.snapshot() 取得目前樣本。瀏覽器未公開 JS heap 時顯示 not exposed；這不是記憶體為零。
 - 此工具是遊戲內輕量診斷，不等同完整 Chrome Performance／Memory profiler，也不能直接分離 GPU 執行時間；最終仍需以瀏覽器開發者工具及實際裝置量測確認。
 
