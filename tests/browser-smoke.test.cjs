@@ -1,0 +1,136 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const root = path.resolve(__dirname, "..");
+const mime = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml"
+};
+
+function createServer() {
+  return http.createServer((request, response) => {
+    const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+    const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const file = path.resolve(root, relative);
+    if (file !== root && !file.startsWith(root + path.sep)) {
+      response.writeHead(403).end("Forbidden");
+      return;
+    }
+    fs.readFile(file, (error, content) => {
+      if (error) {
+        response.writeHead(error.code === "ENOENT" ? 404 : 500).end("Not found");
+        return;
+      }
+      response.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+      response.end(content);
+    });
+  });
+}
+
+async function waitForCoordinateChange(page, before) {
+  await page.waitForFunction((previous) => {
+    const current = document.querySelector("#coordinates")?.textContent;
+    return current && current !== previous;
+  }, before, { timeout: 3000 });
+}
+
+(async () => {
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") pageErrors.push(message.text());
+  });
+
+  try {
+    await page.goto(`http://127.0.0.1:${address.port}/`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => {
+      const button = document.querySelector("#start-button");
+      return button && !button.disabled;
+    }, null, { timeout: 10000 });
+
+    await page.locator("#start-button").click();
+    await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    const initial = await page.locator("#coordinates").textContent();
+    assert.match(initial, /X 180 · Y 180/, "new game starts at the expected position");
+
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(450);
+    await page.keyboard.up("ArrowRight");
+    await waitForCoordinateChange(page, initial);
+
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => !document.querySelector("#quest-panel").hidden);
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => document.querySelector("#quest-panel").hidden);
+
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => document.querySelector("#inventory-panel").hidden);
+
+    // Return to the known start point, then activate the checkpoint.
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(450);
+    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(500);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const checkpoint = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-checkpoint-v1") || "null"
+    ));
+    assert.ok(checkpoint && checkpoint.checkpointActive, "checkpoint interaction persists a checkpoint snapshot");
+
+    await page.evaluate(() => window.setPlayerStat("health", 0));
+    await page.waitForFunction(() => !document.querySelector("#death-panel").hidden);
+    await page.locator("#respawn-button").click();
+    await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
+    await page.waitForFunction(() => {
+      const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
+      return match && Math.abs(Number(match[1]) - checkpointY) <= 2;
+    }, Math.round(checkpoint.y), { timeout: 3000 });
+
+    await page.locator("#back-to-title").click();
+    await page.waitForFunction(() => !document.querySelector("#title-screen").hidden);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await page.locator("#start-button").click();
+    await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await page.waitForFunction(() => {
+      const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
+      return match && Math.abs(Number(match[1]) - checkpointY) <= 2;
+    }, Math.round(checkpoint.y), { timeout: 3000 });
+
+    assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
+    console.log("Browser smoke regression: PASS");
+    console.log(JSON.stringify({
+      start: "PASS",
+      keyboardMovement: "PASS",
+      questAndInventory: "PASS",
+      checkpointPersistence: "PASS",
+      deathAndRespawn: "PASS",
+      saveReload: "PASS",
+      browserErrors: pageErrors.length
+    }, null, 2));
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
