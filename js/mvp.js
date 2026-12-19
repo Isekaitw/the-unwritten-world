@@ -974,19 +974,19 @@ function tryCurvedTangentStep(currentX, currentY, moveX, moveY, bounds) {
   // A straight tangent chord can cut into a curved boundary. Search shorter
   // tangent steps and the smallest outward correction that remains collision
   // free instead of retrying the same projected vector three times.
-  const scales = [1, 0.75, 0.5, 0.25, 0.125, 0.0625, 0.03125];
-  const clearances = [0, 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2];
-  for (const scale of scales) {
-    for (const clearance of clearances) {
-      const candidateX = Math.max(bounds.minX, Math.min(
-        bounds.maxX, currentX + tangentX * scale + nx * clearance
-      ));
-      const candidateY = Math.max(bounds.minY, Math.min(
-        bounds.maxY, currentY + tangentY * scale + ny * clearance
-      ));
-      if (Math.hypot(candidateX - currentX, candidateY - currentY) < 1e-7) continue;
-      if (!collides(candidateX, candidateY)) return { x: candidateX, y: candidateY };
-    }
+  const attempts = [
+    [1, 0], [1, 0.25], [1, 0.5], [1, 1], [1, 2],
+    [0.5, 0], [0.5, 0.25], [0.25, 0], [0.125, 0]
+  ];
+  for (const [scale, clearance] of attempts) {
+    const candidateX = Math.max(bounds.minX, Math.min(
+      bounds.maxX, currentX + tangentX * scale + nx * clearance
+    ));
+    const candidateY = Math.max(bounds.minY, Math.min(
+      bounds.maxY, currentY + tangentY * scale + ny * clearance
+    ));
+    if (Math.hypot(candidateX - currentX, candidateY - currentY) < 1e-7) continue;
+    if (!collides(candidateX, candidateY)) return { x: candidateX, y: candidateY };
   }
   return null;
 }
