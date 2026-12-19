@@ -111,7 +111,8 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       const parts = document.querySelector("#coordinates").textContent.split("·");
       return Number(parts[key === "x" ? 0 : 1]?.replace(/[XY]/g, "").trim());
     }, axis);
-    // Approach from the south to avoid the nearby cave/wall test geometry.
+    // Approach from the south: the upper arm blocks upward travel, while
+    // the concave notch remains open and the vertical arm blocks westward entry.
     await holdUntil(lWallPage, "ArrowDown", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) > 840;
@@ -124,29 +125,17 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) < 450;
     }, 3000);
-    await holdUntil(lWallPage, "ArrowRight", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1070;
-    }, 2000);
-    await holdUntil(lWallPage, "ArrowUp", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[1]?.replace("Y", "").trim()) < 320;
-    }, 1000);
-    await lWallPage.keyboard.down("ArrowLeft");
-    await lWallPage.waitForTimeout(900);
-    await lWallPage.keyboard.up("ArrowLeft");
-    const lWallTopStop = await readCoordinate("x");
-    assert.ok(lWallTopStop > 1040 && lWallTopStop < 1080,
-      `L-wall upper arm blocks movement from the east (x=${lWallTopStop})`);
+    await lWallPage.keyboard.down("ArrowUp");
+    await lWallPage.waitForTimeout(1000);
+    await lWallPage.keyboard.up("ArrowUp");
+    const lWallTopStop = await readCoordinate("y");
+    assert.ok(lWallTopStop > 360 && lWallTopStop < 410,
+      `L-wall upper arm blocks upward movement from the south (y=${lWallTopStop})`);
 
-    await holdUntil(lWallPage, "ArrowRight", () => {
-      const value = document.querySelector("#coordinates")?.textContent || "";
-      return Number(value.split("·")[0]?.replace("X", "").trim()) > 1070;
-    }, 1500);
     await holdUntil(lWallPage, "ArrowDown", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[1]?.replace("Y", "").trim()) > 450;
-    }, 1500);
+    }, 2000);
     await holdUntil(lWallPage, "ArrowLeft", () => {
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[0]?.replace("X", "").trim()) < 920;
