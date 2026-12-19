@@ -1,10 +1,10 @@
 ## M0 最新進度（2026-12-19；優先於下方舊路線圖文字）
 
-- 核心技術原型已有第一版：桌面優先俯視 2D 場景、PathGeometry、曲線碰撞與滑動、地形／水域資料、JSON scene loader、存檔與主要互動系統。
-- GitHub Actions 的場景資料、地形幾何與 Chromium 桌面流程回歸，最近一次已知通過版本為遊戲程式基準 `72b4364`；測試涵蓋商人交易、閘門、洞穴內弧與出口、水域氧氣、存檔失敗與復活。
-- 最近一次已通過的測試與部署紀錄：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453245254；https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453243908。
-- 文件同步後的新回歸與 Pages 部署正在執行，結果確認前不標記為通過：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461016732；https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461015760。
-- M0 仍未完全結案：桌面實機視覺驗收、T490s 效能測量、長時間遊玩、多解析度視野／陰影檢查尚待完成。完成這些項目後才進入正式第一章內容製作。
+- 核心技術原型已有第一版：桌面優先俯視 2D 場景、PathGeometry、曲線碰撞與滑動、地形／水域資料、測試區 JSON scene loader、存檔與主要互動系統。
+- 已擴充 opt-in 視野／陰影診斷：可拆分 geometry、raycast、mask-feather、shadow-projection、shadow-composite 階段耗時，並記錄遮擋物、頂點、射線檢查與陰影多邊形數；只在 `?perf=1` 啟用。
+- Chromium 回歸於程式／測試提交 `6494c84` 通過，包含一般模式不載入監測、診斷模式顯示階段數據與無瀏覽器錯誤：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50465824871。
+- 後續一次回歸曾因高 DPI 測試在 Canvas 初始化完成前就讀取尺寸而失敗；已將測試改為等待 DPR 2 Canvas 尺寸穩定，再重跑驗證。此為測試同步問題，不是遊戲渲染程式修改。
+- M0 仍未完全結案：T490s 實機效能測量、桌面實機視覺驗收、長時間遊玩、多解析度視野／陰影檢查尚待完成。headless Chromium 數據不能替代真實硬體測量。
 - 本文件下方較早的「手機／平板優先」及「2.5D」描述均屬歷史規劃；現行平台優先順序以桌面優先俯視 2D 為準。
 ---
 <!-- ROADMAP STATUS CORRECTION 2026-11-06: Supersedes older P0 status labels, not goals or scope. -->
