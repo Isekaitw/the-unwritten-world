@@ -1469,7 +1469,7 @@ function perfMeasureVisionPhase(name, startedAt) {
   metric.calls += 1;
 }
 let perfPreviousFrame = 0;
-let perfLastPaint = 0;
+let perfLastPaint = null;
 let perfPanel = null;
 
 function perfWrapFunction(name, original) {
@@ -1496,7 +1496,12 @@ function perfRecordFrame(timestamp) {
 }
 
 function perfRender(timestamp) {
-  if (!perfPanel || timestamp - perfLastPaint < 500) return;
+  if (!perfPanel) return;
+  if (perfLastPaint === null) {
+    perfLastPaint = timestamp;
+    return;
+  }
+  if (timestamp - perfLastPaint < 500) return;
   perfLastPaint = timestamp;
   const sortedFrames = [...perfFrameSamples].sort((a, b) => a - b);
   const averageFrame = perfFrameSamples.length
