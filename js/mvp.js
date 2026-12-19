@@ -1512,7 +1512,7 @@ function perfRender(timestamp) {
   ];
   for (const name of ["updateScene", "drawVision", "movePlayer", "collides", "saveProgress"]) {
     const metric = perfDurations[name];
-    lines.push(metric
+    lines.push(metric && metric.calls > 0
       ? name + ": avg " + (metric.total / metric.calls).toFixed(3) + " / max " + metric.max.toFixed(3) + " ms (" + metric.calls + ")"
       : name + ": --");
     if (metric) {
@@ -1530,7 +1530,7 @@ function perfRender(timestamp) {
   lines.push("Vision phases (avg / max ms):");
   for (const name of ["geometry", "raycast", "mask-feather", "shadow-projection", "shadow-composite"]) {
     const metric = perfVisionPhases[name];
-    lines.push("  " + name + ": " + (metric ? (metric.total / metric.calls).toFixed(3) + " / " + metric.max.toFixed(3) : "--"));
+    lines.push("  " + name + ": " + (metric && metric.calls > 0 ? (metric.total / metric.calls).toFixed(3) + " / " + metric.max.toFixed(3) : "--"));
     if (metric) {
       metric.total = 0;
       metric.max = 0;
