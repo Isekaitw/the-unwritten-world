@@ -100,7 +100,7 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForFunction(() => !document.querySelector("#death-panel").hidden);
     await page.locator("#respawn-button").click();
     await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
-    await page.waitForFunction(() => {
+    await page.waitForFunction((checkpointY) => {
       const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
       return match && Math.abs(Number(match[1]) - checkpointY) <= 2;
     }, Math.round(checkpoint.y), { timeout: 3000 });
@@ -111,7 +111,7 @@ async function waitForCoordinateChange(page, before) {
     await page.waitForFunction(() => !document.querySelector("#start-button").disabled);
     await page.locator("#start-button").click();
     await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
-    await page.waitForFunction(() => {
+    await page.waitForFunction((checkpointY) => {
       const match = document.querySelector("#coordinates")?.textContent?.match(/Y (\d+)/);
       return match && Math.abs(Number(match[1]) - checkpointY) <= 2;
     }, Math.round(checkpoint.y), { timeout: 3000 });
