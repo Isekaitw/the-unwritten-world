@@ -830,6 +830,32 @@ function collisionNormal(x, y, moveX, moveY) {
   }
   return nearest;
 }
+function curveSignedDistanceAt(obstacle, x, y) {
+  const segments = obstacleCurveSegments(obstacle);
+  if (!segments) return null;
+  const hit = playerHitRect(x, y);
+  const center = { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
+  const pointRect = { x: center.x, y: center.y, w: 0, h: 0 };
+  const contact = closestPointOnCurvePath(segments, pointRect);
+  if (!contact) return null;
+  const distance = Math.sqrt(contact.distanceSquared);
+  return pointInCurvePath(center, segments) ? -distance : distance;
+}
+
+function canMoveOutOfCurvedCollision(currentX, currentY, nextX, nextY) {
+  const nextHit = playerHitRect(nextX, nextY);
+  let foundCurveOverlap = false;
+  for (const obstacle of collisionCandidates(nextHit)) {
+    if ((obstacle.gate && state.gateOpen) || !obstacleIntersectsRect(obstacle, nextHit)) continue;
+    if (!obstacleCurveSegments(obstacle)) return false;
+    const currentDistance = curveSignedDistanceAt(obstacle, currentX, currentY);
+    const nextDistance = curveSignedDistanceAt(obstacle, nextX, nextY);
+    if (currentDistance === null || nextDistance === null || nextDistance <= currentDistance + 1e-5) return false;
+    foundCurveOverlap = true;
+  }
+  return foundCurveOverlap;
+}
+
 function movePlayer(dx, dy) {
   // Keep the original speed and substep size. Resolve a blocked step along the
   // actual contact tangent so curved walls do not behave like solid rectangles.
@@ -848,6 +874,17 @@ function movePlayer(dx, dy) {
       const nextX = Math.max(minX, Math.min(maxX, state.x + moveX));
       const nextY = Math.max(minY, Math.min(maxY, state.y + moveY));
       if (!collides(nextX, nextY)) {
+        state.x = nextX;
+        state.y = nextY;
+        moved = true;
+        break;
+      }
+      // If the player is already overlapping a curved boundary, allow small
+      // steps that increase signed distance from every overlapping curve.
+      // This lets the hitbox escape a concave mouth instead of freezing while
+      // it is still touching the arc.
+      if (collides(state.x, state.y) &&
+          canMoveOutOfCurvedCollision(state.x, state.y, nextX, nextY)) {
         state.x = nextX;
         state.y = nextY;
         moved = true;
