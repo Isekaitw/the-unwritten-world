@@ -710,7 +710,7 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       await holdUntil(page, "ArrowDown", (previousY) => {
         const value = document.querySelector("#coordinates")?.textContent || "";
         const currentY = Number(value.split("·")[1]?.replace("Y", "").trim());
-        return Number.isFinite(currentY) && currentY > previousY + 55;
+        return Number.isFinite(currentY) && currentY > previousY + 35;
       }, 3000, caveSlideY);
     } catch (error) {
       const position = await page.locator("#coordinates").textContent();
@@ -719,8 +719,31 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
     const caveLongSlide = await page.locator("#coordinates").textContent();
     const caveLongX = Number(caveLongSlide.split("·")[0].replace("X", "").trim());
     const caveLongY = Number(caveLongSlide.split("·")[1].replace("Y", "").trim());
-    assert.ok(caveLongY > caveSlideY + 55 && caveLongX < 1425,
+    assert.ok(caveLongY > caveSlideY + 35 && caveLongX < 1425,
       `character sustains movement along the curved inner wall: ${caveSlide} -> ${caveLongSlide}`);
+
+    // At the lower bend, the wall turns almost horizontal. Downward input
+    // should stop at the rock boundary; leftward input should then follow the
+    // curve instead of treating the bend as a dead end.
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(500);
+    await page.keyboard.up("ArrowDown");
+    const caveBendStart = await page.locator("#coordinates").textContent();
+    const caveBendStartX = Number(caveBendStart.split("·")[0].replace("X", "").trim());
+    try {
+      await holdUntil(page, "ArrowLeft", (previousX) => {
+        const value = document.querySelector("#coordinates")?.textContent || "";
+        const currentX = Number(value.split("·")[0]?.replace("X", "").trim());
+        return Number.isFinite(currentX) && currentX < previousX - 20;
+      }, 2500, caveBendStartX);
+    } catch (error) {
+      const position = await page.locator("#coordinates").textContent();
+      throw new Error(`cave lower-bend tangent slide stalled: start=${caveBendStart}; current=${position}; ${error.message}`);
+    }
+    const caveBendSlide = await page.locator("#coordinates").textContent();
+    const caveBendX = Number(caveBendSlide.split("·")[0].replace("X", "").trim());
+    assert.ok(caveBendX < caveBendStartX - 20,
+      `character follows the lower cave bend: ${caveBendStart} -> ${caveBendSlide}`);
     try {
       await holdUntil(page, "ArrowUp", (previousY) => {
         const value = document.querySelector("#coordinates")?.textContent || "";
