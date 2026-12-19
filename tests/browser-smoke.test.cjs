@@ -68,6 +68,61 @@ async function waitForCoordinateChange(page, before) {
 
     await page.locator("#start-button").click();
     await page.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+
+    // Resize across desktop viewports without changing world coordinates.
+    const initialWorldPosition = await page.locator("#coordinates").textContent();
+    for (const size of [{ width: 1920, height: 1080 }, { width: 800, height: 600 }, { width: 1280, height: 720 }]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(() => {
+        const viewport = document.querySelector("#scene");
+        const scale = Math.min(2, devicePixelRatio * Math.max(1, viewport.clientWidth / 1200));
+        const sceneCanvas = document.querySelector("#scene-canvas");
+        const visionCanvas = document.querySelector("#vision-canvas");
+        return sceneCanvas.width === Math.round(1600 * scale) &&
+          sceneCanvas.height === Math.round(1000 * scale) &&
+          visionCanvas.width === Math.round(1600 * devicePixelRatio) &&
+          visionCanvas.height === Math.round(1000 * devicePixelRatio);
+      });
+      const resizeMetrics = await page.evaluate(() => {
+        const viewport = document.querySelector("#scene").getBoundingClientRect();
+        const player = document.querySelector("#player").getBoundingClientRect();
+        return {
+          coordinates: document.querySelector("#coordinates").textContent,
+          playerVisible: player.right > viewport.left && player.left < viewport.right &&
+            player.bottom > viewport.top && player.top < viewport.bottom,
+          sceneWidth: document.querySelector("#scene-canvas").width,
+          visionWidth: document.querySelector("#vision-canvas").width
+        };
+      });
+      assert.equal(resizeMetrics.coordinates, initialWorldPosition, "resizing preserves world coordinates");
+      assert.ok(resizeMetrics.playerVisible, "player remains visible after viewport resize");
+      assert.ok(resizeMetrics.sceneWidth > 0 && resizeMetrics.visionWidth > 0, "render canvases retain valid backing sizes");
+    }
+
+    // Verify canvas backing stores at a high-DPI device scale factor.
+    const highDprContext = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 2
+    });
+    const highDprPage = await highDprContext.newPage();
+    highDprPage.on("pageerror", (error) => pageErrors.push(error.message));
+    highDprPage.on("console", (message) => {
+      if (message.type() === "error") pageErrors.push(message.text());
+    });
+    await highDprPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await highDprPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await highDprPage.locator("#start-button").click();
+    await highDprPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    const highDprMetrics = await highDprPage.evaluate(() => ({
+      dpr: devicePixelRatio,
+      sceneWidth: document.querySelector("#scene-canvas").width,
+      visionWidth: document.querySelector("#vision-canvas").width
+    }));
+    assert.equal(highDprMetrics.dpr, 2, "high-DPI browser context uses DPR 2");
+    assert.equal(highDprMetrics.sceneWidth, 3200, "scene canvas scales correctly at DPR 2");
+    assert.equal(highDprMetrics.visionWidth, 3200, "vision canvas scales correctly at DPR 2");
+    await highDprContext.close();
+
     const initial = await page.locator("#coordinates").textContent();
     assert.match(initial, /X 180 · Y 180/, "new game starts at the expected position");
 
