@@ -116,8 +116,12 @@ async function waitForCoordinateChange(page, before) {
     assert.ok(checkpoint && checkpoint.checkpointActive, "checkpoint interaction persists a checkpoint snapshot");
 
     await page.keyboard.press("f");
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
     await page.evaluate(() => window.setPlayerStat("health", 0));
     await page.waitForFunction(() => !document.querySelector("#death-panel").hidden);
+    assert.ok(await page.locator("#inventory-panel").evaluate((panel) => panel.hidden),
+      "death closes full-screen inventory so the game-over controls remain accessible");
     await page.locator("#respawn-button").click();
     await page.waitForFunction(() => document.querySelector("#death-panel").hidden);
     await page.waitForFunction((checkpointY) => {
