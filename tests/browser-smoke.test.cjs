@@ -158,6 +158,47 @@ async function holdUntil(page, key, predicate, timeout = 5000) {
     assert.deepEqual(lWallErrors, [], "L-shaped wall regression runs without browser errors");
     await lWallPage.close();
 
+    // Verify the documented F-only interaction contract and marker persistence.
+    const markerPage = await browser.newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1
+    });
+    const markerErrors = [];
+    markerPage.on("pageerror", (error) => markerErrors.push(error.message));
+    markerPage.on("console", (message) => {
+      if (message.type() === "error") markerErrors.push(message.text());
+    });
+    await markerPage.goto(`http://127.0.0.1:${address.port}${pagesBasePath}`, { waitUntil: "networkidle" });
+    await markerPage.waitForFunction(() => !document.querySelector("#start-button").disabled);
+    await markerPage.locator("#start-button").click();
+    await markerPage.waitForFunction(() => !document.querySelector("#game-screen").hidden);
+    await holdUntil(markerPage, "ArrowDown", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[1]?.replace("Y", "").trim()) > 420;
+    });
+    await holdUntil(markerPage, "ArrowRight", () => {
+      const value = document.querySelector("#coordinates")?.textContent || "";
+      return Number(value.split("·")[0]?.replace("X", "").trim()) > 230;
+    });
+    await markerPage.keyboard.press("Enter");
+    await markerPage.waitForTimeout(120);
+    assert.ok(await markerPage.locator("#dialogue-panel").evaluate((panel) => panel.hidden),
+      "Enter does not trigger a scene interaction");
+    await markerPage.keyboard.press("f");
+    await markerPage.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    assert.equal(await markerPage.locator("#dialogue-title").textContent(), "潮痕標記",
+      "F triggers the nearby marker interaction");
+    const markerSave = await markerPage.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(markerSave.markerInspected, true, "marker inspection persists in the local save");
+    assert.ok(markerSave.inventory.includes("tide_imprint"),
+      "marker interaction adds its test item to inventory");
+    await markerPage.keyboard.press("f");
+    await markerPage.waitForFunction(() => document.querySelector("#dialogue-panel").hidden);
+    assert.deepEqual(markerErrors, [], "marker interaction regression runs without browser errors");
+    await markerPage.close();
+
     // Camera tracking and world-boundary regression in a separate clean session.
     const cameraPage = await browser.newPage({
       viewport: { width: 1280, height: 900 },
