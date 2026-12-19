@@ -1021,8 +1021,7 @@ function tryCurvedTangentStep(currentX, currentY, moveX, moveY, bounds) {
   // bounded set of outward corrections and shorter tangent steps, validating
   // every candidate against the exact PathGeometry collision test.
   const attempts = [
-    [1, 0], [1, 0.25], [1, 0.5], [1, 1], [1, 2],
-    [0.5, 0], [0.5, 0.25], [0.25, 0], [0.125, 0]
+    [1, 0], [1, 0.25], [0.5, 0.125], [0.25, 0]
   ];
   for (const [scale, clearance] of attempts) {
     const candidateX = Math.max(bounds.minX, Math.min(
