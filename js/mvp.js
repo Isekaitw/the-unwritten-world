@@ -168,7 +168,7 @@ function setStatus(message) {
   statusMessage.textContent = message;
 }
 
-function addInventoryItem(id, quantity = 1) {
+function addInventoryItem(id, quantity = 1, persist = true) {
   const item = inventoryCatalog.find((entry) => entry.id === id);
   if (!item) return false;
   const amount = Math.max(1, Math.floor(Number(quantity) || 1));
@@ -180,7 +180,7 @@ function addInventoryItem(id, quantity = 1) {
   if (!alreadyOwned) state.inventory.push(id);
   inventoryQuantities[id] = (inventoryQuantities[id] || 0) + amount;
   renderInventory();
-  saveProgress();
+  if (persist) saveProgress();
   setStatus(`已放入背包：${item.name} ×${inventoryQuantities[id]}。`);
   return true;
 }
@@ -347,7 +347,7 @@ function purchaseMarketItem(itemId) {
   const product = marketCatalog.find((entry) => entry.itemId === itemId); const item = inventoryCatalog.find((entry) => entry.id === itemId);
   if (!product || !item || !state.marketOpen) return;
   if (walletBalance < product.price) { setStatus('錢幣不足，無法購買這項商品。'); return; }
-  if (!addInventoryItem(itemId, 1)) { renderMarket(); return; }
+  if (!addInventoryItem(itemId, 1, false)) { renderMarket(); return; }
   walletBalance -= product.price;
 updateWalletUI(); renderMarket(); saveProgress();
   setStatus('已購買' + item.name + '，支付 ' + formatCurrency(product.price) + '。');

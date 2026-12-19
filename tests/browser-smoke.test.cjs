@@ -172,6 +172,115 @@ async function waitForCoordinateChange(page, before) {
     assert.equal(resetStats.oxygen, "100.0 / 100", "fresh game resets oxygen");
     assert.equal(resetStats.wallet, "$100", "fresh game resets wallet");
 
+    // Merchant purchase, wallet deduction, inventory stacking, and persistence.
+    await page.keyboard.press("e");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(3100);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(1450);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#market-panel").hidden);
+    await page.locator(".market-buy-button").first().click();
+    await page.locator(".market-buy-button").first().click();
+    await page.waitForFunction(() => document.querySelector("#market-balance").textContent === "$70");
+    const purchaseSave = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(purchaseSave.walletBalance, 70, "market purchases deduct the correct total");
+    assert.equal(purchaseSave.inventoryQuantities.market_ration, 2, "purchased items stack in inventory");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => document.querySelector("#market-panel").hidden);
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => !document.querySelector("#inventory-panel").hidden);
+    await page.locator('[data-inventory-filter="food"]').click();
+    const rationSlot = page.locator("#inventory-grid .inventory-slot").filter({ hasText: "旅行乾糧" });
+    assert.equal(await rationSlot.count(), 1, "purchased food appears in the correct inventory category");
+    assert.match(await rationSlot.textContent(), /×2/, "inventory displays the stacked quantity");
+    await page.keyboard.press("e");
+
+    // Measurement switch opens the gate; crossing the gate advances the quest.
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(900);
+    await page.keyboard.up("ArrowUp");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(1450);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(900);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(720);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.press("f");
+    await page.waitForFunction(() => !document.querySelector("#dialogue-panel").hidden);
+    const gateSave = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(gateSave.gateOpen, true, "measurement switch opens the gate");
+    await page.keyboard.press("f");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(1400);
+    await page.keyboard.up("ArrowUp");
+    await page.waitForFunction(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    )?.gateCrossed === true);
+    const crossedSave = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("unwritten-world-exploration-save-v2")
+    ));
+    assert.equal(crossedSave.gateCrossed, true, "crossing the open gate advances and saves the quest");
+
+    // Enter the C-shaped cave through its open mouth and test inner-arc sliding.
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(600);
+    await page.keyboard.up("ArrowDown");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(1250);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(650);
+    await page.keyboard.up("ArrowUp");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(1600);
+    await page.keyboard.up("ArrowRight");
+    const caveStop = await page.locator("#coordinates").textContent();
+    const caveX = Number(caveStop.split("·")[0].replace("X", "").trim());
+    assert.ok(caveX > 1350 && caveX < 1425, `curved cave wall blocks entry into solid rock (x=${caveX})`);
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(250);
+    await page.keyboard.up("ArrowDown");
+    const caveSlide = await page.locator("#coordinates").textContent();
+    const caveSlideX = Number(caveSlide.split("·")[0].replace("X", "").trim());
+    const caveSlideY = Number(caveSlide.split("·")[1].replace("Y", "").trim());
+    assert.ok(caveSlideY > 490 && caveSlideX < 1425,
+      "character slides along the cave's curved inner boundary without entering the wall");
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(1600);
+    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(1400);
+    await page.keyboard.up("ArrowDown");
+
+    // Underwater oxygen drains continuously and begins recovering after leaving water.
+    await page.evaluate(() => window.setPlayerStat("oxygen", 50));
+    await page.waitForFunction(() => !document.querySelector("#oxygen-indicator").hidden);
+    await page.waitForTimeout(1200);
+    const underwaterOxygen = await page.locator("#stat-oxygen-value").textContent();
+    const underwaterValue = Number.parseFloat(underwaterOxygen);
+    assert.ok(underwaterValue < 50, "oxygen decreases while underwater");
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(500);
+    await page.keyboard.up("ArrowUp");
+    await page.waitForTimeout(1000);
+    const landOxygen = Number.parseFloat(await page.locator("#stat-oxygen-value").textContent());
+    assert.ok(landOxygen > underwaterValue, "oxygen recovers after leaving water");
+
     assert.deepEqual(pageErrors, [], "the game runs without uncaught browser or console errors");
     console.log("Browser smoke regression: PASS");
     console.log(JSON.stringify({
