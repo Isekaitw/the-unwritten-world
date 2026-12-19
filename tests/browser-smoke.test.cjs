@@ -128,8 +128,8 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       const value = document.querySelector("#coordinates")?.textContent || "";
       return Number(value.split("·")[0]?.replace("X", "").trim()) > 970;
     }, 5000);
-    const southViewBlocked = await sampleVisionAlpha(lWallPage, 900, 250);
-    const southViewOpen = await sampleVisionAlpha(lWallPage, 1100, 250);
+    const southViewBlocked = await sampleVisionAlpha(lWallPage, 900, 300);
+    const southViewOpen = await sampleVisionAlpha(lWallPage, 1100, 300);
     assert.ok(southViewBlocked > 200,
       `L-wall horizontal arm occludes the far side from the south (alpha=${southViewBlocked})`);
     assert.ok(southViewOpen < 40,
