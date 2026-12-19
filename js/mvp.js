@@ -491,9 +491,6 @@ function obstacleCollisionPolygons(obstacle) {
 function obstacleRings(obstacle) {
   return obstacleCollisionPolygons(obstacle).map((ring) => ring.points);
 }
-function obstacleVertices(obstacle) {
-  return obstacleRings(obstacle).flat();
-}
 function pointInPolygon(p,poly) {
   let inside=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}
@@ -983,9 +980,10 @@ function drawVision() {
   const restricted = brightness < 1 || fog > 0;
   const radius = VISION.baseRadius * (0.48 + brightness * 0.52) * (1 - fog * 0.68);
   const opaque = obstacles.filter((o) => !(o.gate && state.gateOpen));
-  const visionGeometry = opaque.map((obstacle) => ({
-    obstacle, rings: obstacleRings(obstacle), vertices: obstacleVertices(obstacle), bounds: obstacle
-  }));
+  const visionGeometry = opaque.map((obstacle) => {
+    const rings = obstacleRings(obstacle);
+    return { obstacle, rings, vertices: rings.flat(), bounds: obstacle };
+  });
   if (PERF_ENABLED) {
     perfCounters.lastObstacleCount = visionGeometry.length;
     perfCounters.lastVertexCount = visionGeometry.reduce((sum, geometry) => sum + geometry.vertices.length, 0);
@@ -1051,13 +1049,15 @@ function drawVision() {
     let hitX = sourceX + dirX * distance;
     let hitY = sourceY + dirY * distance;
     let nearestCorner = null;
-    let nearestCornerError = 0.75;
+    let nearestCornerErrorSquared = 0.75 * 0.75;
     for (const geometry of visionGeometry) {
       for (const corner of geometry.vertices) {
-        const error = Math.hypot(hitX - corner.x, hitY - corner.y);
-        if (error < nearestCornerError) {
+        const dx = hitX - corner.x;
+        const dy = hitY - corner.y;
+        const errorSquared = dx * dx + dy * dy;
+        if (errorSquared < nearestCornerErrorSquared) {
           nearestCorner = corner;
-          nearestCornerError = error;
+          nearestCornerErrorSquared = errorSquared;
         }
       }
     }
