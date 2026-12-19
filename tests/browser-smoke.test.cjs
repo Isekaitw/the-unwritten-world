@@ -463,6 +463,10 @@ async function waitForCoordinateChange(page, before) {
       "performance snapshot records the vision ray count");
     assert.ok(perfDiagnostics.snapshot?.counters?.lastObstacleCount > 0,
       "performance snapshot records active occluders");
+    assert.ok(perfDiagnostics.snapshot?.visionPhases?.raycast?.averageMs > 0,
+      "performance snapshot preserves the latest completed raycast sample");
+    assert.ok(perfDiagnostics.snapshot?.timings?.drawVision?.averageMs > 0,
+      "performance snapshot preserves the latest drawVision sample");
     assert.deepEqual(perfPageErrors, [], "opt-in performance diagnostics run without browser errors");
     console.log("Opt-in performance diagnostics (headless CI only):\\n" + perfDiagnostics.monitor);
     await perfPage.close();
