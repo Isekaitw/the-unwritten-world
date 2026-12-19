@@ -1,12 +1,13 @@
 ## 2026-12-19 最新實作與驗收狀態（優先於下方舊快照）
 
-- 最新遊戲程式基準：`72b436400a20ee667040294937ad4a38e9ea076d`；後續提交僅同步規格／狀態文件，未改動遊戲程式。
+- 最新主分支文件提交：`704ff7d9fe0c5203a3f3353e216548d0a89dcb74`；最新程式與回歸測試提交：`6494c8408a2026f382a33efa9d3f3dd82957474b`。
 - PathGeometry／曲線碰撞、洞穴曲線滑動、曲線重疊脫離、複合地形 even-odd 填充與水域裁切已有第一版實作。
 - 已修正：開始載入回饋與重複啟動防護、氧氣使用受限遊戲時間、交易扣款與背包新增原子化、存檔點寫入失敗狀態、部分舊存檔缺值沿用舊數值、死亡／復活殘留面板狀態。
-- 自動化測試：場景資料、地形幾何、Chromium 瀏覽器回歸曾於遊戲程式基準 `72b4364` 通過；本次文件修訂後的新回歸正在執行，結果尚未確認。
-- 最近一次已通過的回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453245254；最近一次已通過的 Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50453243908。
-- 本次文件修訂後的回歸：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461016732；Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461015760。
-- M0 尚未宣告全部完成：仍需桌面實機視覺驗收、T490s 效能測量、長時間遊玩與多解析度視野／陰影檢查。自動化通過不等於這些人工驗收已完成。
+- 效能診斷僅在 `?perf=1` 啟用，現可拆分視野 geometry、raycast、mask-feather、shadow-projection、shadow-composite 耗時，並顯示遮擋物／頂點數、射線 AABB／多邊形檢查數與陰影多邊形數。一般遊玩不建立監測浮層或收集量測樣本。
+- Chromium 回歸已於 `6494c84` 通過，涵蓋一般模式監測關閉、診斷模式階段數據顯示及瀏覽器錯誤檢查：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50465824871。
+- 最近一次已通過的 Pages 部署：https://github.com/Isekaitw/the-unwritten-world/actions/runs/50461097535；最新文件同步後的 CI／Pages 狀態請以 Actions 最新執行紀錄為準。
+- M0 尚未宣告全部完成：仍需桌面實機視覺驗收、T490s 效能測量、長時間遊玩與多解析度視野／陰影檢查。自動化 headless Chromium 測試不能代替真實硬體效能數據。
+
 ---
 # 現行權威決策（2026-12-19）—俯視 2D
 本節優先於本文下方較早的 2.5D 描述與里程碑。
