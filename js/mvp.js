@@ -1649,7 +1649,15 @@ function interact() {
 
 // Optional, local-only performance diagnostics. Enable with ?perf=1.
 // Disabled in normal play; no telemetry or network requests are made.
-const PERF_ENABLED = new URLSearchParams(window.location.search).get("perf") === "1";
+const PERF_ENABLED = (() => {
+  const params = new URLSearchParams(window.location.search);
+  const isOAuthCallback = params.has("code") || params.has("error");
+  if (isOAuthCallback && sessionStorage.getItem("uw-perf-github-return-to-perf") === "1") {
+    params.set("perf", "1");
+    history.replaceState({}, document.title, window.location.pathname + "?" + params.toString() + window.location.hash);
+  }
+  return params.get("perf") === "1";
+})();
 const PERF_RECORD_WINDOW_MS = 120000;
 const PERF_MAX_FRAME_RECORDS = 24000;
 const PERF_MAX_INPUT_EVENTS = 4000;
@@ -1916,7 +1924,8 @@ async function perfGithubStartAuthorization() {
     const oauthState = perfBase64Url(stateBytes);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
     const challenge = perfBase64Url(new Uint8Array(digest));
-    const redirectUri = window.location.origin + window.location.pathname + "?perf=1";
+    const redirectUri = window.location.origin + window.location.pathname;
+    sessionStorage.setItem("uw-perf-github-return-to-perf", "1");
     sessionStorage.setItem("uw-perf-github-code-verifier", verifier);
     sessionStorage.setItem("uw-perf-github-oauth-state", oauthState);
     sessionStorage.setItem("uw-perf-github-redirect-uri", redirectUri);
@@ -1942,6 +1951,7 @@ async function perfGithubHandleAuthorizationCallback() {
   for (const key of ["code", "state", "error", "error_description"]) cleanUrl.searchParams.delete(key);
   history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
   if (oauthError) {
+    sessionStorage.removeItem("uw-perf-github-return-to-perf");
     perfGithubStatus("GitHub 授權未完成：" + (params.get("error_description") || oauthError), true);
     return true;
   }
@@ -1950,6 +1960,7 @@ async function perfGithubHandleAuthorizationCallback() {
   const returnedState = params.get("state");
   const verifier = sessionStorage.getItem("uw-perf-github-code-verifier");
   const redirectUri = sessionStorage.getItem("uw-perf-github-redirect-uri");
+  sessionStorage.removeItem("uw-perf-github-return-to-perf");
   sessionStorage.removeItem("uw-perf-github-oauth-state");
   sessionStorage.removeItem("uw-perf-github-code-verifier");
   sessionStorage.removeItem("uw-perf-github-redirect-uri");
