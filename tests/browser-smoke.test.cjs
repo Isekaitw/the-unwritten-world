@@ -950,6 +950,59 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
     assert.ok(exportedPerformance.inputEvents.some((event) =>
       event.type === "keydown" && event.key === "ArrowRight"),
     "exported JSON includes input event history");
+
+    let uploadedPerformanceLog = null;
+    await perfPage.route("https://github.com/login/oauth/authorize**", async (route) => {
+      const authorization = new URL(route.request().url());
+      const callback = new URL(authorization.searchParams.get("redirect_uri"));
+      callback.searchParams.set("code", "mock-github-authorization-code");
+      callback.searchParams.set("state", authorization.searchParams.get("state"));
+      await route.fulfill({ status: 302, headers: { location: callback.toString() } });
+    });
+    await perfPage.route("https://github.com/login/oauth/access_token", async (route) => {
+      const requestBody = new URLSearchParams(route.request().postData() || "");
+      if (requestBody.get("code") !== "mock-github-authorization-code" ||
+          !requestBody.get("code_verifier") || !requestBody.get("client_id")) {
+        await route.fulfill({ status: 400, contentType: "application/json",
+          body: JSON.stringify({ error: "invalid_request" }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        access_token: "mock-github-app-user-token", refresh_token: "mock-github-refresh-token",
+        expires_in: 28800, refresh_token_expires_in: 15897600, token_type: "bearer"
+      }) });
+    });
+    await perfPage.route("https://api.github.com/repos/Isekaitw/the-unwritten-world/contents/performance-logs/**",
+      async (route) => {
+        const request = route.request();
+        assert.equal(request.method(), "PUT", "performance logs are created with a non-overwriting PUT");
+        assert.equal(request.headers()["authorization"], "Bearer mock-github-app-user-token",
+          "upload uses the authorized GitHub App user token");
+        const body = request.postDataJSON();
+        uploadedPerformanceLog = JSON.parse(Buffer.from(body.content, "base64").toString("utf8"));
+        assert.equal(body.branch, "main", "performance log uploads target the main branch");
+        await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
+          content: { path: request.url().split("/contents/")[1], html_url: "https://github.com/Isekaitw/the-unwritten-world/blob/main/performance-logs/mock.json" },
+          commit: { sha: "mock-upload-commit" }
+        }) });
+      });
+    await perfPage.locator("#game-performance-github-client-id").fill("Iv1.mock-client-id");
+    await perfPage.locator("#game-performance-github-connect").click();
+    await perfPage.waitForFunction(() =>
+      localStorage.getItem("uw-perf-github-access-token") === "mock-github-app-user-token" &&
+      document.querySelector("#game-performance-github-status")?.textContent.includes("已授權"),
+      null, { timeout: 5000 });
+    await perfPage.locator("#game-performance-github-upload").click();
+    await perfPage.waitForFunction(() =>
+      document.querySelector("#game-performance-github-status")?.textContent.includes("上傳成功"),
+      null, { timeout: 5000 });
+    assert.ok(uploadedPerformanceLog?.frames?.length >= 10,
+      "GitHub upload contains the rolling per-frame JSON records");
+    assert.ok(uploadedPerformanceLog?.inputEvents?.some((event) =>
+      event.type === "keydown" && event.key === "ArrowRight"),
+    "GitHub upload preserves input event history");
+    assert.ok(await perfPage.locator("#game-performance-github-file-link").isVisible(),
+      "successful upload exposes the exact GitHub file link");
     assert.deepEqual(perfPageErrors, [], "opt-in performance diagnostics run without browser errors");
     console.log("Opt-in performance diagnostics (headless CI only):\\n" + perfDiagnostics.monitor);
     await perfPage.close();
