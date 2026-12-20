@@ -1916,7 +1916,7 @@ async function perfGithubStartAuthorization() {
     const oauthState = perfBase64Url(stateBytes);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
     const challenge = perfBase64Url(new Uint8Array(digest));
-    const redirectUri = window.location.origin + window.location.pathname;
+    const redirectUri = window.location.origin + window.location.pathname + "?perf=1";
     sessionStorage.setItem("uw-perf-github-code-verifier", verifier);
     sessionStorage.setItem("uw-perf-github-oauth-state", oauthState);
     sessionStorage.setItem("uw-perf-github-redirect-uri", redirectUri);
