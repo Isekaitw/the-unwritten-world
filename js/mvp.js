@@ -456,6 +456,9 @@ function resetJoystick() {
   joystickThumb.style.transform = "translate(-50%, -50%)"; joystick.classList.remove("is-active");
 }
 function stopInput() {
+  const hadActiveInput = state.keys.size > 0 || state.pointers.size > 0 ||
+    state.joystick.x !== 0 || state.joystick.y !== 0;
+  if (hadActiveInput) perfRecordInputEvent("input-reset", { reason: "stopInput", accepted: true });
   state.keys.clear(); state.pointers.clear(); resetJoystick();
   document.querySelectorAll(".direction.is-pressed").forEach((button) => button.classList.remove("is-pressed"));
 }
@@ -1551,20 +1554,18 @@ function disposeSceneEffects() {
 }
 function tick(timestamp) {
   if (!state.started || state.dead) return;
-  // Allow a slightly larger frame delta; movePlayer subdivides it before
-  // collision checks, reducing apparent slowdown after brief frame stalls.
   const elapsedSeconds = state.lastTime ? Math.max(0, (timestamp - state.lastTime) / 1000) : 0;
   const dt = Math.min(elapsedSeconds, 0.1);
-  if (PERF_ENABLED) perfRecordFrame(timestamp);
+  const perfFrame = PERF_ENABLED ? perfRecordFrame(timestamp) : null;
+  const previousX = state.x, previousY = state.y;
+  const movementEnabled = !state.dialogueOpen && !state.inventoryOpen && !state.questOpen && !state.marketOpen;
+  let input = { x: 0, y: 0 };
   state.lastTime = timestamp;
   updateSceneEffects(dt, timestamp);
-  if (!state.dialogueOpen && !state.inventoryOpen && !state.questOpen && !state.marketOpen) {
-    const input = getInput();
+  if (movementEnabled) {
+    input = getInput();
     if (input.x || input.y) {
-      const previousX = state.x;
-      const previousY = state.y;
       movePlayer(input.x * PLAYER.speed * dt, input.y * PLAYER.speed * dt);
-      // Scene geometry and interaction state only need refreshing after an actual position change.
       if (state.x !== previousX || state.y !== previousY) updateScene();
     }
   }
@@ -1574,15 +1575,16 @@ function tick(timestamp) {
     updateOxygenIndicator();
     if (playerStats.oxygen === 0 && previousOxygen > 0) handlePlayerDeath();
   } else if (playerStats.oxygen < 100) {
-    // Recover continuously on land; an empty oxygen tank takes 30 seconds to refill.
     playerStats.oxygen = Math.min(100, playerStats.oxygen + (100 / 30) * dt);
     updateOxygenIndicator();
   }
   if (timestamp - state.lastSaveTime >= SAVE_INTERVAL_MS) {
-    saveProgress();
-    state.lastSaveTime = timestamp;
+    saveProgress(); state.lastSaveTime = timestamp;
   }
   renderSceneEffects(timestamp);
+  if (PERF_ENABLED) perfFinishFrame(perfFrame, {
+    simulationDeltaMs: dt * 1000, input, movementEnabled, previousX, previousY
+  });
   state.frame = requestAnimationFrame(tick);
   if (PERF_ENABLED) perfRender(timestamp);
 }
@@ -1648,8 +1650,13 @@ function interact() {
 // Optional, local-only performance diagnostics. Enable with ?perf=1.
 // Disabled in normal play; no telemetry or network requests are made.
 const PERF_ENABLED = new URLSearchParams(window.location.search).get("perf") === "1";
+const PERF_RECORD_WINDOW_MS = 120000;
+const PERF_MAX_FRAME_RECORDS = 24000;
+const PERF_MAX_INPUT_EVENTS = 4000;
 const perfDurations = Object.create(null);
 const perfFrameSamples = [];
+const perfFrameRing = { items: new Array(PERF_MAX_FRAME_RECORDS), head: 0, count: 0 };
+const perfInputRing = { items: new Array(PERF_MAX_INPUT_EVENTS), head: 0, count: 0 };
 const perfCounters = {
   visionCacheHits: 0, visionGeometryBuilds: 0, visionGeometryCacheHits: 0,
   lastRayCount: 0, lastObstacleCount: 0, lastVertexCount: 0,
@@ -1658,42 +1665,106 @@ const perfCounters = {
 const perfVisionPhases = Object.create(null);
 const perfLastTimings = Object.create(null);
 const perfLastVisionPhases = Object.create(null);
+let perfPreviousFrame = 0;
+let perfCurrentFrame = null;
+let perfLastPaint = null;
+let perfContainer = null;
+let perfPanel = null;
+
+function perfRingPush(ring, record) {
+  const index = ring.count < ring.items.length
+    ? (ring.head + ring.count++) % ring.items.length
+    : ring.head;
+  if (ring.count === ring.items.length && ring.items[index] !== undefined) {
+    ring.head = (ring.head + 1) % ring.items.length;
+  }
+  ring.items[index] = record;
+}
+function perfRingTrim(ring, cutoff) {
+  while (ring.count > 0) {
+    const oldest = ring.items[ring.head];
+    if (oldest && oldest.timestampMs >= cutoff) break;
+    ring.items[ring.head] = undefined;
+    ring.head = (ring.head + 1) % ring.items.length;
+    ring.count -= 1;
+  }
+}
+function perfRingValues(ring) {
+  return Array.from({ length: ring.count }, (_, offset) => ring.items[(ring.head + offset) % ring.items.length]);
+}
+function perfRingClear(ring) {
+  ring.items.fill(undefined); ring.head = 0; ring.count = 0;
+}
+function perfWallTime(timestampMs) {
+  const origin = Number.isFinite(performance.timeOrigin) ? performance.timeOrigin : Date.now() - performance.now();
+  return new Date(origin + timestampMs).toISOString();
+}
 function perfMeasureVisionPhase(name, startedAt) {
   if (!PERF_ENABLED) return;
   const elapsed = performance.now() - startedAt;
   const metric = perfVisionPhases[name] || (perfVisionPhases[name] = { total: 0, max: 0, calls: 0 });
-  metric.total += elapsed;
-  metric.max = Math.max(metric.max, elapsed);
-  metric.calls += 1;
+  metric.total += elapsed; metric.max = Math.max(metric.max, elapsed); metric.calls += 1;
+  if (perfCurrentFrame) perfCurrentFrame.visionPhases[name] = (perfCurrentFrame.visionPhases[name] || 0) + elapsed;
 }
-let perfPreviousFrame = 0;
-let perfLastPaint = null;
-let perfPanel = null;
-
 function perfWrapFunction(name, original) {
   return function (...args) {
     const startedAt = performance.now();
-    try {
-      return original.apply(this, args);
-    } finally {
+    try { return original.apply(this, args); }
+    finally {
       const elapsed = performance.now() - startedAt;
       const metric = perfDurations[name] || (perfDurations[name] = { total: 0, max: 0, calls: 0 });
-      metric.total += elapsed;
-      metric.max = Math.max(metric.max, elapsed);
-      metric.calls += 1;
+      metric.total += elapsed; metric.max = Math.max(metric.max, elapsed); metric.calls += 1;
+      if (perfCurrentFrame) perfCurrentFrame.timings[name] = (perfCurrentFrame.timings[name] || 0) + elapsed;
     }
   };
 }
-
 function perfRecordFrame(timestamp) {
+  let interval = null;
   if (perfPreviousFrame) {
-    const interval = timestamp - perfPreviousFrame;
-    if (Number.isFinite(interval) && interval > 0) {
-      perfFrameSamples.push(interval);
+    const value = timestamp - perfPreviousFrame;
+    if (Number.isFinite(value) && value > 0) {
+      interval = value; perfFrameSamples.push(value);
       if (perfFrameSamples.length > 180) perfFrameSamples.shift();
     }
   }
   perfPreviousFrame = timestamp;
+  perfCurrentFrame = {
+    timestampMs: timestamp, wallTime: perfWallTime(timestamp), frameIntervalMs: interval,
+    startedAt: performance.now(), timings: Object.create(null), visionPhases: Object.create(null)
+  };
+  return perfCurrentFrame;
+}
+function perfFinishFrame(frame, details) {
+  if (!frame || frame !== perfCurrentFrame) return;
+  const now = performance.now();
+  const record = {
+    timestampMs: frame.timestampMs, wallTime: frame.wallTime, frameIntervalMs: frame.frameIntervalMs,
+    simulationDeltaMs: details.simulationDeltaMs, frameWorkMs: Math.max(0, now - frame.startedAt),
+    input: {
+      x: details.input.x, y: details.input.y, heldKeys: [...state.keys],
+      heldPointers: [...state.pointers.entries()].map(([pointerId, direction]) => ({ pointerId, direction })),
+      joystick: { x: state.joystick.x, y: state.joystick.y }, movementEnabled: details.movementEnabled
+    },
+    player: { x: state.x, y: state.y, deltaX: state.x - details.previousX, deltaY: state.y - details.previousY },
+    timings: { ...frame.timings }, visionPhases: { ...frame.visionPhases },
+    counters: { ...perfCounters },
+    jsHeapBytes: performance.memory && Number.isFinite(performance.memory.usedJSHeapSize)
+      ? performance.memory.usedJSHeapSize : null
+  };
+  perfCurrentFrame = null;
+  perfRingPush(perfFrameRing, record);
+  perfRingTrim(perfFrameRing, now - PERF_RECORD_WINDOW_MS);
+  perfRingTrim(perfInputRing, now - PERF_RECORD_WINDOW_MS);
+}
+function perfRecordInputEvent(type, details = {}) {
+  if (!PERF_ENABLED) return;
+  const timestampMs = performance.now();
+  perfRingPush(perfInputRing, {
+    timestampMs, wallTime: perfWallTime(timestampMs), type, ...details,
+    heldKeys: [...state.keys], heldPointerCount: state.pointers.size,
+    joystick: { x: state.joystick.x, y: state.joystick.y }
+  });
+  perfRingTrim(perfInputRing, timestampMs - PERF_RECORD_WINDOW_MS);
 }
 
 function perfGetFrameStats() {
@@ -1729,7 +1800,9 @@ function perfRender(timestamp) {
     "PERFORMANCE MONITOR",
     "FPS(avg): " + (averageFrame ? (1000 / averageFrame).toFixed(1) : "--"),
     "Frame avg / P95: " + averageFrame.toFixed(2) + " / " + p95Frame.toFixed(2) + " ms",
-    "Frame samples: " + frameStats.sampleCount
+    "Frame samples: " + frameStats.sampleCount,
+    "Recorded frames / input events: " + perfFrameRing.count + " / " + perfInputRing.count,
+    "Recorder window: 120 seconds (memory only until export)"
   ];
   for (const name of ["updateScene", "drawVision", "movePlayer", "collides", "saveProgress"]) {
     const metric = perfDurations[name];
@@ -1775,18 +1848,73 @@ function perfRender(timestamp) {
   perfPanel.textContent = lines.join("\n");
 }
 
+function perfClearRecords() {
+  perfRingClear(perfFrameRing); perfRingClear(perfInputRing);
+  perfFrameSamples.length = 0; perfPreviousFrame = 0;
+}
+function perfExportRecords() {
+  const snapshot = window.__gamePerf.snapshot();
+  const payload = {
+    format: "the-unwritten-world-performance-log", schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    metadata: {
+      pageUrl: window.location.href, userAgent: navigator.userAgent,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      devicePixelRatio: window.devicePixelRatio || 1,
+      recordingWindowMs: PERF_RECORD_WINDOW_MS,
+      maxFrameRecords: PERF_MAX_FRAME_RECORDS, maxInputEvents: PERF_MAX_INPUT_EVENTS
+    },
+    ...snapshot
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = "game-performance-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  link.style.display = "none"; document.body.append(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  return { frameCount: snapshot.frames.length, inputEventCount: snapshot.inputEvents.length };
+}
 if (PERF_ENABLED) {
+  perfContainer = document.createElement("section");
+  perfContainer.id = "game-performance-tools";
+  Object.assign(perfContainer.style, {
+    position: "fixed", top: "10px", right: "10px", zIndex: "2147483647",
+    width: "min(380px, calc(100vw - 20px))", maxHeight: "55vh",
+    display: "flex", flexDirection: "column", gap: "6px", pointerEvents: "auto"
+  });
+  const actionBar = document.createElement("div");
+  Object.assign(actionBar.style, {
+    display: "flex", justifyContent: "flex-end", gap: "6px",
+    font: "11px/1.4 ui-sans-serif, system-ui, sans-serif"
+  });
+  const exportButton = document.createElement("button");
+  exportButton.id = "game-performance-export"; exportButton.type = "button";
+  exportButton.textContent = "匯出最近 120 秒 JSON";
+  Object.assign(exportButton.style, {
+    border: "1px solid rgba(180,210,205,.55)", borderRadius: "6px",
+    padding: "6px 9px", background: "#17332f", color: "#e6f4ef", cursor: "pointer"
+  });
+  exportButton.addEventListener("click", perfExportRecords);
+  const clearButton = document.createElement("button");
+  clearButton.id = "game-performance-clear"; clearButton.type = "button";
+  clearButton.textContent = "清除";
+  Object.assign(clearButton.style, {
+    border: "1px solid rgba(180,210,205,.4)", borderRadius: "6px",
+    padding: "6px 9px", background: "rgba(5,12,18,.92)", color: "#dcebe6", cursor: "pointer"
+  });
+  clearButton.addEventListener("click", perfClearRecords);
+  actionBar.append(exportButton, clearButton);
   perfPanel = document.createElement("pre");
   perfPanel.id = "game-performance-monitor";
   Object.assign(perfPanel.style, {
-    position: "fixed", top: "10px", right: "10px", zIndex: "2147483647",
-    width: "min(360px, calc(100vw - 20px))", maxHeight: "45vh", overflow: "hidden",
+    width: "100%", maxHeight: "48vh", overflow: "auto", boxSizing: "border-box",
     margin: "0", padding: "10px 12px", border: "1px solid rgba(180,210,205,.45)",
     borderRadius: "8px", background: "rgba(5,12,18,.88)", color: "#dcebe6",
     font: "11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace",
-    whiteSpace: "pre-wrap", pointerEvents: "none", backdropFilter: "blur(8px)"
+    whiteSpace: "pre-wrap", pointerEvents: "auto", backdropFilter: "blur(8px)"
   });
-  document.body.append(perfPanel);
+  perfContainer.append(actionBar, perfPanel); document.body.append(perfContainer);
   updateScene = perfWrapFunction("updateScene", updateScene);
   drawVision = perfWrapFunction("drawVision", drawVision);
   movePlayer = perfWrapFunction("movePlayer", movePlayer);
@@ -1794,13 +1922,24 @@ if (PERF_ENABLED) {
   saveProgress = perfWrapFunction("saveProgress", saveProgress);
   window.__gamePerf = {
     enabled: true,
-    snapshot: () => ({
-      frameIntervalsMs: [...perfFrameSamples],
-      frameStats: perfGetFrameStats(),
-      counters: { ...perfCounters },
-      visionPhases: Object.fromEntries(Object.entries(perfLastVisionPhases).map(([key, value]) => [key, { ...value }])),
-      timings: Object.fromEntries(Object.entries(perfLastTimings).map(([key, value]) => [key, { ...value }]))
-    })
+    snapshot: () => {
+      const frames = perfRingValues(perfFrameRing), inputEvents = perfRingValues(perfInputRing);
+      return {
+        frameIntervalsMs: [...perfFrameSamples], frameStats: perfGetFrameStats(),
+        counters: { ...perfCounters },
+        visionPhases: Object.fromEntries(Object.entries(perfLastVisionPhases).map(([key, value]) => [key, { ...value }])),
+        timings: Object.fromEntries(Object.entries(perfLastTimings).map(([key, value]) => [key, { ...value }])),
+        recording: {
+          windowMs: PERF_RECORD_WINDOW_MS, maxFrameRecords: PERF_MAX_FRAME_RECORDS,
+          maxInputEvents: PERF_MAX_INPUT_EVENTS, frameCount: frames.length,
+          inputEventCount: inputEvents.length,
+          oldestFrameTimestampMs: frames[0]?.timestampMs ?? null,
+          newestFrameTimestampMs: frames[frames.length - 1]?.timestampMs ?? null
+        },
+        frames, inputEvents
+      };
+    },
+    clear: perfClearRecords, export: perfExportRecords
   };
 }
 
@@ -1900,6 +2039,12 @@ document.querySelectorAll("[data-inventory-filter]").forEach((button) => {
   });
 });
 document.addEventListener("keydown", (event) => {
+  const direction = keyMap[event.key];
+  const accepted = Boolean(direction && state.started && !event.repeat &&
+    !state.dialogueOpen && !state.marketOpen && !state.questOpen && !state.inventoryOpen);
+  perfRecordInputEvent("keydown", {
+    key: event.key, direction: direction || null, repeat: Boolean(event.repeat), accepted
+  });
   if (!state.started || event.repeat) return;
   if (state.marketOpen) {
     if (event.key === "f" || event.key === "F") {
@@ -1911,12 +2056,15 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "t" || event.key === "T") { event.preventDefault(); toggleOverlayPanel(questPanel, questToggle, "questOpen"); return; }
   if (event.key === "e" || event.key === "E") { event.preventDefault(); toggleOverlayPanel(inventoryPanel, inventoryToggle, "inventoryOpen"); return; }
   if (event.key === "f" || event.key === "F") { event.preventDefault(); interact(); return; }
-  const direction = keyMap[event.key];
   if (direction && state.started && !state.dialogueOpen && !state.marketOpen && !state.questOpen && !state.inventoryOpen) { event.preventDefault(); state.keys.add(direction); }
 });
 document.addEventListener("keyup", (event) => {
   const direction = keyMap[event.key];
-  if (direction) state.keys.delete(direction);
+  if (direction) {
+    const wasHeld = state.keys.has(direction);
+    state.keys.delete(direction);
+    perfRecordInputEvent("keyup", { key: event.key, direction, accepted: wasHeld });
+  }
 });
 function updateJoystick(event) {
   if (event.pointerId !== joystickPointerId) return;
@@ -1931,35 +2079,54 @@ function updateJoystick(event) {
   joystickThumb.style.transform = `translate(-50%, -50%) translate(${knobX}px, ${knobY}px)`;
 }
 joystickBase.addEventListener("pointerdown", (event) => {
-  if (!state.started || state.dead || state.dialogueOpen || state.marketOpen || state.questOpen || state.inventoryOpen || joystickPointerId !== null) return;
+  if (!state.started || state.dead || state.dialogueOpen || state.marketOpen || state.questOpen || state.inventoryOpen || joystickPointerId !== null) {
+    perfRecordInputEvent("joystick-pointerdown", { pointerId: event.pointerId, accepted: false }); return;
+  }
   event.preventDefault(); joystickPointerId = event.pointerId; joystickBase.setPointerCapture(event.pointerId);
+  perfRecordInputEvent("joystick-pointerdown", { pointerId: event.pointerId, pointerType: event.pointerType, accepted: true });
   joystick.classList.add("is-active"); updateJoystick(event);
 });
 joystickBase.addEventListener("pointermove", updateJoystick);
-function releaseJoystick(event) { if (event.pointerId === joystickPointerId) resetJoystick(); }
+function releaseJoystick(event) {
+  if (event.pointerId === joystickPointerId) {
+    perfRecordInputEvent("joystick-" + event.type, { pointerId: event.pointerId, accepted: true }); resetJoystick();
+  }
+}
 joystickBase.addEventListener("pointerup", releaseJoystick);
 joystickBase.addEventListener("pointercancel", releaseJoystick);
 joystickBase.addEventListener("lostpointercapture", releaseJoystick);
 document.querySelectorAll(".direction").forEach((button) => {
   const direction = button.dataset.direction;
   button.addEventListener("pointerdown", (event) => {
-    if (!state.started || state.dialogueOpen) return;
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
+    if (!state.started || state.dialogueOpen) {
+      perfRecordInputEvent("direction-pointerdown", { pointerId: event.pointerId, direction, accepted: false }); return;
+    }
+    event.preventDefault(); button.setPointerCapture(event.pointerId);
     state.pointers.set(event.pointerId, direction);
+    perfRecordInputEvent("direction-pointerdown", { pointerId: event.pointerId, pointerType: event.pointerType, direction, accepted: true });
     button.classList.add("is-pressed");
   });
   const release = (event) => {
+    const wasHeld = state.pointers.has(event.pointerId);
     state.pointers.delete(event.pointerId);
+    perfRecordInputEvent("direction-" + event.type, { pointerId: event.pointerId, direction, accepted: wasHeld });
     button.classList.remove("is-pressed");
   };
   button.addEventListener("pointerup", release);
   button.addEventListener("pointercancel", release);
   button.addEventListener("lostpointercapture", release);
 });
-window.addEventListener("blur", () => { stopInput(); saveProgress(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { stopInput(); saveProgress(); } });
-window.addEventListener("pagehide", () => { stopInput(); saveProgress(); });
+window.addEventListener("blur", () => {
+  perfRecordInputEvent("window-blur", { accepted: true }); stopInput(); saveProgress();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    perfRecordInputEvent("document-hidden", { accepted: true }); stopInput(); saveProgress();
+  }
+});
+window.addEventListener("pagehide", () => {
+  perfRecordInputEvent("page-hide", { accepted: true }); stopInput(); saveProgress();
+});
 respawnButton.addEventListener("click", respawnAtCheckpoint);
 function refreshSceneViewport() {
   if (!state.started || gameScreen.hidden) return;

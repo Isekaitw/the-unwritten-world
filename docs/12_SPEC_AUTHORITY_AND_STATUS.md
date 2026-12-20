@@ -1,3 +1,9 @@
+## 2026-12-20 逐幀效能紀錄工具
+- ?perf=1 除既有摘要外，新增最近 120 秒逐幀資料與輸入事件紀錄；以記憶體循環緩衝區限制為最多 24,000 幀及 4,000 筆輸入事件，過期資料自動淘汰。
+- 每幀保存 frame interval、JavaScript frame work、模擬 delta、玩家座標／位移、當前輸入狀態、主要函式耗時、五個 vision 階段耗時與視野計數，以及瀏覽器可提供時的 JS heap；另記錄鍵盤、指標、失焦與頁面隱藏事件。
+- 浮層提供 JSON 匯出與清除功能；資料只在匯出時下載，不逐幀寫入裝置儲存，避免診斷工具增加同步 I/O。
+- 自動化 browser smoke 覆蓋逐幀樣本、輸入事件及實際 JSON 下載格式。CI 僅驗證工具功能；T490s 的效能與文字閃爍原因仍待使用者實機紀錄。
+
 ## 2026-12-19 視野 resize／DPR 像素回歸
 - browser smoke 在多個桌面 viewport resize 後及 DPR 2 環境，新增玩家光源中心的 vision-canvas alpha 驗證；不再只檢查 backing store 尺寸。
 - 這是 headless Chromium 像素檢查，不代表 Windows 顯示縮放、外接螢幕或實際 GPU 合成已驗收。

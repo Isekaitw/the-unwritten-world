@@ -874,6 +874,20 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       monitor: document.querySelector("#game-performance-monitor")?.textContent || "",
       snapshot: window.__gamePerf?.snapshot()
     }));
+    assert.ok(perfDiagnostics.snapshot?.frames?.length >= 10,
+      "opt-in recorder keeps individual frame records in its rolling buffer");
+    const latestFrame = perfDiagnostics.snapshot.frames[perfDiagnostics.snapshot.frames.length - 1];
+    assert.ok(Number.isFinite(latestFrame.frameWorkMs) && latestFrame.frameWorkMs >= 0,
+      "each frame record includes JavaScript frame work time");
+    assert.ok(Number.isFinite(latestFrame.frameIntervalMs) && latestFrame.frameIntervalMs > 0,
+      "each frame record includes the interval between animation frames");
+    assert.ok(Number.isFinite(latestFrame.timings.drawVision) && latestFrame.timings.drawVision > 0,
+      "each moving frame captures drawVision timing");
+    assert.ok(perfDiagnostics.snapshot.inputEvents.some((event) =>
+      event.type === "keydown" && event.key === "ArrowRight" && event.accepted === true),
+    "input history records accepted keyboard input with timestamps");
+    assert.equal(perfDiagnostics.snapshot.recording.windowMs, 120000,
+      "the rolling frame recorder is configured for a 120-second window");
     assert.ok(perfDiagnostics.monitor.includes("Vision phases (avg / max ms)"),
       "opt-in monitor displays phase-level vision timings");
     assert.ok(!perfDiagnostics.monitor.includes("raycast: --"),
@@ -922,6 +936,20 @@ async function holdUntil(page, key, predicate, timeout = 5000, argument = null) 
       "performance snapshot preserves the latest completed raycast sample");
     assert.ok(perfDiagnostics.snapshot?.timings?.drawVision?.averageMs > 0,
       "performance snapshot preserves the latest drawVision sample");
+    const downloadPromise = perfPage.waitForEvent("download");
+    await perfPage.locator("#game-performance-export").click();
+    const performanceDownload = await downloadPromise;
+    assert.match(performanceDownload.suggestedFilename(), /^game-performance-.*\.json$/,
+      "performance toolbar exports a timestamped JSON file");
+    const performanceDownloadPath = await performanceDownload.path();
+    const exportedPerformance = JSON.parse(fs.readFileSync(performanceDownloadPath, "utf8"));
+    assert.equal(exportedPerformance.format, "the-unwritten-world-performance-log",
+      "export contains the documented performance log format");
+    assert.ok(exportedPerformance.frames.length >= 10,
+      "exported JSON contains the rolling per-frame records");
+    assert.ok(exportedPerformance.inputEvents.some((event) =>
+      event.type === "keydown" && event.key === "ArrowRight"),
+    "exported JSON includes input event history");
     assert.deepEqual(perfPageErrors, [], "opt-in performance diagnostics run without browser errors");
     console.log("Opt-in performance diagnostics (headless CI only):\\n" + perfDiagnostics.monitor);
     await perfPage.close();
