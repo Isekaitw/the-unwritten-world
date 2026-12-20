@@ -327,3 +327,11 @@
 - `data/asset-manifest.json` 管理檔案資產與程序化材質 ID；目前沒有新增點陣美術檔，沙、水、石材仍沿用既有 Canvas renderer。
 - `js/scene-data.js` 驗證並載入 JSON，產生 renderer／碰撞可用 runtime objects；載入完成後重建既有碰撞網格。
 - 這是 T4 第一版資料／資產管理基礎，不代表第一章正式內容或大型多 chunk 地圖已完成。
+
+
+## 2026-12-20 — 效能 JSON GitHub 上傳
+- `?perf=1` 新增 GitHub App 授權與上傳介面；採 OAuth Authorization Code + PKCE，不在前端保存 App secret 或 PAT。
+- 使用者完成 GitHub App 設定後，輸入 Client ID 並授權；App 權限限縮為 Contents read/write，安裝範圍只選本 repository。
+- 上傳時將最近 120 秒的逐幀 JSON 寫入 `performance-logs/`，每次產生獨立檔案；原本手動 JSON 下載保留。
+- JSON 存在公開 repository，紀錄內容可被公開讀取；本機 token 存於 localStorage，可解除本機授權並於 GitHub 撤銷 App。
+- 自動化測試以 mock OAuth／GitHub API 驗證流程；真實 App 註冊、使用者授權、GitHub Pages 上傳尚待一次實機驗收。
