@@ -1670,6 +1670,11 @@ let perfCurrentFrame = null;
 let perfLastPaint = null;
 let perfContainer = null;
 let perfPanel = null;
+let perfGithubClientIdInput = null;
+let perfGithubUploadButton = null;
+let perfGithubDisconnectButton = null;
+let perfGithubStatusNode = null;
+let perfGithubFileLink = null;
 
 function perfRingPush(ring, record) {
   const index = ring.count < ring.items.length
@@ -1852,6 +1857,232 @@ function perfClearRecords() {
   perfRingClear(perfFrameRing); perfRingClear(perfInputRing);
   perfFrameSamples.length = 0; perfPreviousFrame = 0;
 }
+const PERF_GITHUB_REPO = "Isekaitw/the-unwritten-world";
+const PERF_GITHUB_BRANCH = "main";
+const PERF_GITHUB_CLIENT_ID_KEY = "uw-perf-github-client-id";
+const PERF_GITHUB_ACCESS_TOKEN_KEY = "uw-perf-github-access-token";
+const PERF_GITHUB_REFRESH_TOKEN_KEY = "uw-perf-github-refresh-token";
+const PERF_GITHUB_ACCESS_EXPIRY_KEY = "uw-perf-github-access-expiry";
+const PERF_GITHUB_REFRESH_EXPIRY_KEY = "uw-perf-github-refresh-expiry";
+
+function perfGithubStatus(message, isError = false) {
+  if (!perfGithubStatusNode) return;
+  perfGithubStatusNode.textContent = message;
+  perfGithubStatusNode.style.color = isError ? "#ffb7a9" : "#cce8dc";
+}
+function perfGithubRefreshControls() {
+  const hasToken = Boolean(localStorage.getItem(PERF_GITHUB_ACCESS_TOKEN_KEY) ||
+    localStorage.getItem(PERF_GITHUB_REFRESH_TOKEN_KEY));
+  if (perfGithubUploadButton) perfGithubUploadButton.disabled = !hasToken;
+  if (perfGithubDisconnectButton) perfGithubDisconnectButton.disabled = !hasToken;
+  if (perfGithubClientIdInput && !perfGithubClientIdInput.value) {
+    perfGithubClientIdInput.value = localStorage.getItem(PERF_GITHUB_CLIENT_ID_KEY) || "";
+  }
+  if (hasToken && perfGithubStatusNode && !perfGithubStatusNode.textContent) {
+    perfGithubStatus("GitHub 已授權；上傳時會自動更新短效憑證。");
+  }
+}
+function perfBase64Utf8(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+function perfBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+async function perfGithubStartAuthorization() {
+  const clientId = perfGithubClientIdInput?.value.trim();
+  if (!clientId) {
+    perfGithubStatus("請先填入 GitHub App 的 Client ID。", true);
+    return;
+  }
+  if (!window.crypto?.subtle || !window.crypto?.getRandomValues) {
+    perfGithubStatus("目前瀏覽器不支援安全授權所需的加密功能。", true);
+    return;
+  }
+  try {
+    localStorage.setItem(PERF_GITHUB_CLIENT_ID_KEY, clientId);
+    const randomBytes = new Uint8Array(32);
+    crypto.getRandomValues(randomBytes);
+    const verifier = perfBase64Url(randomBytes);
+    const stateBytes = new Uint8Array(24);
+    crypto.getRandomValues(stateBytes);
+    const oauthState = perfBase64Url(stateBytes);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const challenge = perfBase64Url(new Uint8Array(digest));
+    const redirectUri = window.location.origin + window.location.pathname;
+    sessionStorage.setItem("uw-perf-github-code-verifier", verifier);
+    sessionStorage.setItem("uw-perf-github-oauth-state", oauthState);
+    sessionStorage.setItem("uw-perf-github-redirect-uri", redirectUri);
+    const authorizationUrl = new URL("https://github.com/login/oauth/authorize");
+    authorizationUrl.searchParams.set("client_id", clientId);
+    authorizationUrl.searchParams.set("redirect_uri", redirectUri);
+    authorizationUrl.searchParams.set("state", oauthState);
+    authorizationUrl.searchParams.set("scope", "offline_access");
+    authorizationUrl.searchParams.set("code_challenge", challenge);
+    authorizationUrl.searchParams.set("code_challenge_method", "S256");
+    perfGithubStatus("正在前往 GitHub 授權頁面……");
+    window.location.assign(authorizationUrl.href);
+  } catch (error) {
+    perfGithubStatus("無法啟動 GitHub 授權：" + error.message, true);
+  }
+}
+async function perfGithubHandleAuthorizationCallback() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code");
+  const oauthError = params.get("error");
+  if (!code && !oauthError) return false;
+  const cleanUrl = new URL(window.location.href);
+  for (const key of ["code", "state", "error", "error_description"]) cleanUrl.searchParams.delete(key);
+  history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  if (oauthError) {
+    perfGithubStatus("GitHub 授權未完成：" + (params.get("error_description") || oauthError), true);
+    return true;
+  }
+  const clientId = localStorage.getItem(PERF_GITHUB_CLIENT_ID_KEY);
+  const expectedState = sessionStorage.getItem("uw-perf-github-oauth-state");
+  const returnedState = params.get("state");
+  const verifier = sessionStorage.getItem("uw-perf-github-code-verifier");
+  const redirectUri = sessionStorage.getItem("uw-perf-github-redirect-uri");
+  sessionStorage.removeItem("uw-perf-github-oauth-state");
+  sessionStorage.removeItem("uw-perf-github-code-verifier");
+  sessionStorage.removeItem("uw-perf-github-redirect-uri");
+  if (!clientId || !expectedState || returnedState !== expectedState || !verifier || !redirectUri) {
+    perfGithubStatus("授權驗證資料不完整或 state 不符。請重新連結 GitHub。", true);
+    return true;
+  }
+  try {
+    perfGithubStatus("正在完成 GitHub 授權……");
+    const body = new URLSearchParams({
+      client_id: clientId, code, redirect_uri: redirectUri, code_verifier: verifier
+    });
+    const response = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body
+    });
+    const token = await response.json();
+    if (!response.ok || !token.access_token) {
+      throw new Error(token.error_description || token.error || "GitHub 沒有回傳有效授權憑證");
+    }
+    localStorage.setItem(PERF_GITHUB_ACCESS_TOKEN_KEY, token.access_token);
+    if (token.refresh_token) localStorage.setItem(PERF_GITHUB_REFRESH_TOKEN_KEY, token.refresh_token);
+    if (token.expires_in) localStorage.setItem(PERF_GITHUB_ACCESS_EXPIRY_KEY, String(Date.now() + token.expires_in * 1000));
+    if (token.refresh_token_expires_in) {
+      localStorage.setItem(PERF_GITHUB_REFRESH_EXPIRY_KEY, String(Date.now() + token.refresh_token_expires_in * 1000));
+    }
+    perfGithubRefreshControls();
+    perfGithubStatus("GitHub 已授權。效能紀錄只會寫入 " + PERF_GITHUB_REPO + "/performance-logs/。");
+  } catch (error) {
+    perfGithubStatus("GitHub 授權失敗：" + error.message, true);
+  }
+  return true;
+}
+async function perfGithubAccessToken() {
+  const clientId = localStorage.getItem(PERF_GITHUB_CLIENT_ID_KEY);
+  const accessToken = localStorage.getItem(PERF_GITHUB_ACCESS_TOKEN_KEY);
+  const accessExpiry = Number(localStorage.getItem(PERF_GITHUB_ACCESS_EXPIRY_KEY) || 0);
+  if (accessToken && (!accessExpiry || Date.now() < accessExpiry - 60000)) return accessToken;
+  const refreshToken = localStorage.getItem(PERF_GITHUB_REFRESH_TOKEN_KEY);
+  const refreshExpiry = Number(localStorage.getItem(PERF_GITHUB_REFRESH_EXPIRY_KEY) || 0);
+  if (!clientId || !refreshToken || (refreshExpiry && Date.now() >= refreshExpiry)) {
+    throw new Error("GitHub 授權已到期，請重新連結 GitHub。");
+  }
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token", refresh_token: refreshToken })
+  });
+  const token = await response.json();
+  if (!response.ok || !token.access_token) {
+    throw new Error(token.error_description || token.error || "更新 GitHub 授權失敗，請重新連結。");
+  }
+  localStorage.setItem(PERF_GITHUB_ACCESS_TOKEN_KEY, token.access_token);
+  if (token.refresh_token) localStorage.setItem(PERF_GITHUB_REFRESH_TOKEN_KEY, token.refresh_token);
+  if (token.expires_in) localStorage.setItem(PERF_GITHUB_ACCESS_EXPIRY_KEY, String(Date.now() + token.expires_in * 1000));
+  if (token.refresh_token_expires_in) {
+    localStorage.setItem(PERF_GITHUB_REFRESH_EXPIRY_KEY, String(Date.now() + token.refresh_token_expires_in * 1000));
+  }
+  return token.access_token;
+}
+async function perfGithubUploadRecords() {
+  if (perfGithubUploadButton) perfGithubUploadButton.disabled = true;
+  try {
+    const accessToken = await perfGithubAccessToken();
+    const snapshot = window.__gamePerf.snapshot();
+    if (!snapshot.frames.length) throw new Error("目前沒有逐幀資料；請先開始遊戲並移動角色。");
+    const exportedAt = new Date().toISOString();
+    const payload = {
+      format: "the-unwritten-world-performance-log", schemaVersion: 1, exportedAt,
+      metadata: {
+        pageUrl: window.location.href, userAgent: navigator.userAgent,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        devicePixelRatio: window.devicePixelRatio || 1,
+        recordingWindowMs: PERF_RECORD_WINDOW_MS,
+        maxFrameRecords: PERF_MAX_FRAME_RECORDS, maxInputEvents: PERF_MAX_INPUT_EVENTS
+      },
+      ...snapshot
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const stamp = exportedAt.replace(/[:.]/g, "-");
+    const suffix = crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : perfBase64Url(crypto.getRandomValues(new Uint8Array(6))).slice(0, 8);
+    const path = "performance-logs/game-performance-" + stamp + "-" + suffix + ".json";
+    perfGithubStatus("正在將 " + snapshot.frames.length + " 幀資料上傳至 GitHub……");
+    const response = await fetch(
+      "https://api.github.com/repos/" + PERF_GITHUB_REPO + "/contents/" + path,
+      {
+        method: "PUT",
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: "Bearer " + accessToken,
+          "Content-Type": "application/json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        body: JSON.stringify({
+          message: "Add performance log " + stamp,
+          branch: PERF_GITHUB_BRANCH,
+          content: perfBase64Utf8(json)
+        })
+      }
+    );
+    const result = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem(PERF_GITHUB_ACCESS_TOKEN_KEY);
+        localStorage.removeItem(PERF_GITHUB_REFRESH_TOKEN_KEY);
+      }
+      throw new Error(result.message || ("GitHub API HTTP " + response.status));
+    }
+    const fileUrl = result.content?.html_url ||
+      ("https://github.com/" + PERF_GITHUB_REPO + "/blob/" + PERF_GITHUB_BRANCH + "/" + path);
+    perfGithubStatus("上傳成功：" + snapshot.frames.length + " 幀、" +
+      snapshot.inputEvents.length + " 筆輸入事件。檔案：" + path);
+    if (perfGithubFileLink) {
+      perfGithubFileLink.href = fileUrl;
+      perfGithubFileLink.textContent = "在 GitHub 開啟這份紀錄";
+      perfGithubFileLink.hidden = false;
+    }
+  } catch (error) {
+    perfGithubStatus("上傳失敗：" + error.message, true);
+  } finally {
+    perfGithubRefreshControls();
+  }
+}
+function perfGithubDisconnect() {
+  for (const key of [
+    PERF_GITHUB_ACCESS_TOKEN_KEY, PERF_GITHUB_REFRESH_TOKEN_KEY,
+    PERF_GITHUB_ACCESS_EXPIRY_KEY, PERF_GITHUB_REFRESH_EXPIRY_KEY
+  ]) localStorage.removeItem(key);
+  perfGithubRefreshControls();
+  perfGithubStatus("已解除本瀏覽器的 GitHub 授權資料。若要完全撤銷 App 權限，請到 GitHub 設定中移除該 App。");
+}
+
 function perfExportRecords() {
   const snapshot = window.__gamePerf.snapshot();
   const payload = {
@@ -1905,6 +2136,72 @@ if (PERF_ENABLED) {
   });
   clearButton.addEventListener("click", perfClearRecords);
   actionBar.append(exportButton, clearButton);
+
+  const githubTools = document.createElement("div");
+  githubTools.id = "game-performance-github-tools";
+  Object.assign(githubTools.style, {
+    display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto",
+    gap: "5px", alignItems: "center", font: "11px/1.4 ui-sans-serif, system-ui, sans-serif"
+  });
+  perfGithubClientIdInput = document.createElement("input");
+  perfGithubClientIdInput.id = "game-performance-github-client-id";
+  perfGithubClientIdInput.type = "text";
+  perfGithubClientIdInput.autocomplete = "off";
+  perfGithubClientIdInput.spellcheck = false;
+  perfGithubClientIdInput.placeholder = "GitHub App Client ID";
+  Object.assign(perfGithubClientIdInput.style, {
+    minWidth: "0", boxSizing: "border-box", padding: "6px 8px",
+    border: "1px solid rgba(180,210,205,.45)", borderRadius: "6px",
+    background: "rgba(5,12,18,.92)", color: "#e6f4ef"
+  });
+  const githubConnectButton = document.createElement("button");
+  githubConnectButton.id = "game-performance-github-connect";
+  githubConnectButton.type = "button";
+  githubConnectButton.textContent = "連結 GitHub";
+  Object.assign(githubConnectButton.style, {
+    border: "1px solid rgba(180,210,205,.55)", borderRadius: "6px",
+    padding: "6px 8px", background: "#17332f", color: "#e6f4ef", cursor: "pointer"
+  });
+  githubConnectButton.addEventListener("click", perfGithubStartAuthorization);
+  perfGithubUploadButton = document.createElement("button");
+  perfGithubUploadButton.id = "game-performance-github-upload";
+  perfGithubUploadButton.type = "button";
+  perfGithubUploadButton.textContent = "上傳 JSON 至 GitHub";
+  Object.assign(perfGithubUploadButton.style, {
+    gridColumn: "1 / 3", border: "1px solid rgba(180,210,205,.55)",
+    borderRadius: "6px", padding: "6px 8px", background: "#214a42",
+    color: "#e6f4ef", cursor: "pointer"
+  });
+  perfGithubUploadButton.addEventListener("click", perfGithubUploadRecords);
+  perfGithubDisconnectButton = document.createElement("button");
+  perfGithubDisconnectButton.id = "game-performance-github-disconnect";
+  perfGithubDisconnectButton.type = "button";
+  perfGithubDisconnectButton.textContent = "解除";
+  Object.assign(perfGithubDisconnectButton.style, {
+    border: "1px solid rgba(180,210,205,.4)", borderRadius: "6px",
+    padding: "6px 8px", background: "rgba(5,12,18,.92)", color: "#dcebe6", cursor: "pointer"
+  });
+  perfGithubDisconnectButton.addEventListener("click", perfGithubDisconnect);
+  githubTools.append(perfGithubClientIdInput, githubConnectButton, perfGithubDisconnectButton, perfGithubUploadButton);
+  perfGithubStatusNode = document.createElement("div");
+  perfGithubStatusNode.id = "game-performance-github-status";
+  perfGithubStatusNode.setAttribute("role", "status");
+  perfGithubStatusNode.setAttribute("aria-live", "polite");
+  Object.assign(perfGithubStatusNode.style, {
+    gridColumn: "1 / -1", color: "#cce8dc", font: "11px/1.45 ui-sans-serif, system-ui, sans-serif",
+    overflowWrap: "anywhere"
+  });
+  perfGithubFileLink = document.createElement("a");
+  perfGithubFileLink.id = "game-performance-github-file-link";
+  perfGithubFileLink.target = "_blank";
+  perfGithubFileLink.rel = "noopener noreferrer";
+  perfGithubFileLink.hidden = true;
+  Object.assign(perfGithubFileLink.style, { gridColumn: "1 / -1", color: "#9ed8c4", fontSize: "11px" });
+  githubTools.append(perfGithubStatusNode, perfGithubFileLink);
+  perfContainer.append(githubTools);
+  perfGithubRefreshControls();
+  perfGithubHandleAuthorizationCallback();
+
   perfPanel = document.createElement("pre");
   perfPanel.id = "game-performance-monitor";
   Object.assign(perfPanel.style, {
