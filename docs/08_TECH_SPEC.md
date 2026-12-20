@@ -1060,3 +1060,12 @@ Canvas、分層 DOM/CSS 或混合渲染尚未定案。先檢查現有程式與�
 - 場景採 world/chunks 分區；目前測試區是一個 chunk，後續可新增 chunk 並保持全場景 entity ID 唯一。載入後重建既有碰撞網格，碰撞核心不變。
 - manifest 管理資產 ID、類型、專案相對路徑、來源尺寸及程序化材質 renderer key；目前沒有新增正式點陣素材。
 - 第一版 loader 僅處理測試區地形與障礙，不代表角色、對話、事件、任務、物品等完整正式內容 loader 已完成。
+
+
+## GitHub 效能紀錄上傳（2026-12-20）
+- `?perf=1` 診斷浮層可使用 GitHub App OAuth web flow（Authorization Code + PKCE）授權，並將逐幀 JSON 新增至 `performance-logs/`；不需要後端、PAT、App client secret 或額外執行時服務。
+- GitHub App 僅需 Contents: Read and write，且安裝範圍限定此 repository；OAuth callback URL 必須與 GitHub Pages 網址完全一致：`https://isekaitw.github.io/the-unwritten-world/`。Client ID 由使用者在本機設定，不寫入 repository。
+- access／refresh token 僅保存在使用者瀏覽器 localStorage；短效 access token 到期時使用 refresh token 更新。使用者可在浮層解除本機憑證，或在 GitHub App 設定中撤銷授權／解除安裝。
+- 每次上傳都建立唯一時間戳 JSON 檔，不覆蓋舊紀錄；一般模式不載入 OAuth UI 或發出任何授權／上傳請求。
+- 效能紀錄位於公開 repository，任何人均可讀取；紀錄只應包含遊戲量測資料，不要加入私人資料。手動下載 JSON 的原有功能保留作為備援。
+- Chromium smoke 以 mock OAuth callback、token exchange 及 GitHub Contents API 驗證 PKCE 欄位、token 使用、JSON 內容、分支與上傳連結；實際 GitHub App 建立、使用者授權及 Pages 瀏覽器上傳仍需一次人工驗收。
